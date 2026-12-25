@@ -23,38 +23,38 @@ struct ServerDelay: View {
 
 struct ServersView: View {
     @Bindable var model: AppModel
+    var searchRequest = 0
     @State private var search = ""
+    @FocusState private var searching: Bool
+    @AppStorage("sortServersByLatency") private var fastestFirst = false
 
     var body: some View {
         if model.empty {
             AddPrompt(model: model)
         } else {
             let selection = model.selected?.id
-            let results = model.prefs.feeds.map { ($0, $0.servers.filter(matches)) }
+            let results = model.prefs.feeds.map { ($0, visible(in: $0)) }
             Form {
                 Section {
-                    HStack {
-                        Image(systemName: "bolt.fill").foregroundStyle(.tint)
-                        Text("Choose Fastest Server")
-                        InfoButton(title: "Automatic Selection", text: "Shax tests each server through www.gstatic.com and selects the fastest response when you connect.")
-                        Spacer()
-                        Toggle("Choose Fastest Server",
-                               isOn: Binding(get: { model.prefs.preferredID == nil },
-                                             set: { model.pick($0 ? nil : selection) }))
-                            .toggleStyle(.switch).labelsHidden().disabled(model.busy)
-                    }
-                    .padding(.vertical, 4)
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                        TextField("Search Servers", text: $search, prompt: Text("Name or protocol"))
-                            .labelsHidden().textFieldStyle(.plain)
+                        TextField("Search Servers", text: $search, prompt: Text("Name, protocol or subscription"))
+                            .labelsHidden().textFieldStyle(.plain).focused($searching)
+                            .onKeyPress(.escape) {
+                                search = ""
+                                searching = false
+                                return .handled
+                            }
                         if !search.isEmpty {
                             Button("Clear", systemImage: "xmark.circle.fill") { search = "" }
-                                .buttonStyle(.plain).labelStyle(.iconOnly)
+                                .buttonStyle(.plain).labelStyle(.iconOnly).foregroundStyle(.secondary)
                         }
                     }.padding(.vertical, 2)
                 }
-                if results.allSatisfy({ $0.1.isEmpty }) { ContentUnavailableView.search(text: search) }
+                if results.allSatisfy({ $0.1.isEmpty }) {
+                    // A form row hugs its content, so fill the row to center the message.
+                    ContentUnavailableView.search(text: search).frame(maxWidth: .infinity)
+                }
                 ForEach(results, id: \.0.id) { feed, servers in
                     if !servers.isEmpty {
                         Section {
@@ -68,12 +68,21 @@ struct ServersView: View {
                     }
                 }
             }
+            .onChange(of: searchRequest) { searching = true }
             .toolbar {
+                Menu("Sort", systemImage: "arrow.up.arrow.down") {
+                    Picker("Sort", selection: $fastestFirst) {
+                        Text("Subscription Order").tag(false)
+                        Text("Lowest Latency").tag(true)
+                    }
+                    .pickerStyle(.inline).labelsHidden()
+                }
+                .help("Sort servers")
                 Button(model.operation == "Testing…" ? "Testing…" : "Test Latency", systemImage: "speedometer") {
                     model.testLatency()
                 }
                 .disabled(model.busy).labelStyle(.titleAndIcon)
-                .help("Test each server via www.gstatic.com")
+                .help("Test each server via www.gstatic.com (⌘T)")
             }
         }
     }
@@ -99,8 +108,11 @@ struct ServersView: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
-    private func matches(_ server: Server) -> Bool {
-        search.isEmpty || "\(server.location) \(server.transport)".localizedCaseInsensitiveContains(search)
+    private func visible(in feed: Subscription) -> [Server] {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = query.isEmpty || feed.name.localizedCaseInsensitiveContains(query) ? feed.servers
+            : feed.servers.filter { "\($0.location) \($0.transport)".localizedCaseInsensitiveContains(query) }
+        return fastestFirst ? Subscription.fastestFirst(found) : found
     }
 }
 
@@ -113,7 +125,6 @@ struct SubscriptionsView: View {
             AddPrompt(model: model)
         } else {
             Pane {
-                if model.connected { EditingLock() }
                 ForEach($model.prefs.feeds) { $feed in
                     RowGroup {
                         HStack(spacing: 12) {
@@ -126,44 +137,61 @@ struct SubscriptionsView: View {
                                 if feed.host != feed.name {
                                     Text(feed.host).font(.callout).foregroundStyle(.secondary)
                                 }
-                            }.lineLimit(1).truncationMode(.middle)
+                            }
+                            .lineLimit(1).truncationMode(.middle)
+                            .contentShape(Rectangle())
+                            .onTapGesture(count: 2) {
+                                if !model.busy { model.panel = .renameSubscription(feed.id) }
+                            }
+                            .help("Double-click to rename")
                             Spacer(minLength: 0)
                             Text(feed.servers.count == 1 ? "1 server" : "\(feed.servers.count) servers")
                                 .foregroundStyle(.secondary).fixedSize()
                             Menu("Manage Subscription", systemImage: "ellipsis.circle") {
-                                if feed.url != nil {
-                                    Button("Refresh", systemImage: "arrow.clockwise") { model.refresh([feed]) }
-                                }
-                                Button("Remove…", systemImage: "trash", role: .destructive) { removing = feed }
+                                actions(for: feed)
                             }
                             .font(.system(size: 15))
                             .menuStyle(.borderlessButton).menuIndicator(.hidden).labelStyle(.iconOnly).fixedSize()
-                            .disabled(model.locked)
+                            .disabled(model.busy)
                         }
                         .padding(.vertical, 14)
+                        .contentShape(Rectangle())
+                        .contextMenu { actions(for: feed) }
                         Divider()
                         HStack {
-                            TimelineView(.everyMinute) { _ in
-                                Text((feed.url == nil ? "Imported " : "Updated ") + feed.updated.formatted(.relative(presentation: .named)))
-                                    .font(.callout).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                if model.refreshFailures.contains(feed.id) {
+                                    Label("Last refresh failed", systemImage: "exclamationmark.circle")
+                                        .labelStyle(.titleAndIcon).foregroundStyle(.orange)
+                                        .help("Your previous servers are still available.")
+                                }
+                                TimelineView(.everyMinute) { _ in
+                                    Text((feed.url == nil ? "Imported " : "Updated ") + feed.updated.formatted(.relative(presentation: .named)))
+                                        .foregroundStyle(.secondary)
+                                }
                             }
+                            .font(.callout).padding(.vertical, 7)
                             Spacer()
                             if feed.url != nil {
                                 InfoButton(title: "Scheduled Refresh", text: "Shax checks for updates while open and disconnected. If a refresh fails, your previous servers stay available.")
-                                RefreshPicker(refresh: $feed.refresh).disabled(model.locked)
+                                RefreshPicker(refresh: $feed.refresh).disabled(model.locked || model.isDemo)
                             }
                         }
                         .frame(minHeight: 44)
                     }
                 }
+                if model.connected {
+                    FieldHint(text: "Disconnect to add, refresh or remove subscriptions.").padding(.horizontal, 4)
+                }
             }
             .toolbar {
                 if model.prefs.feeds.contains(where: { $0.url != nil }) {
                     Button("Refresh All", systemImage: "arrow.clockwise") { model.refresh(model.prefs.feeds) }
-                        .help("Refresh all subscriptions").disabled(model.locked)
+                        .help(model.connected ? "Disconnect to refresh" : "Refresh all subscriptions (⌘R)")
+                        .disabled(!model.canRefresh)
                 }
                 Button("Add Subscription", systemImage: "plus") { model.panel = .addSubscription }
-                    .help("Add Subscription (⌘N)").disabled(model.locked || !model.hasEngine)
+                    .help(model.connected ? "Disconnect to add a subscription" : "Add Subscription (⌘N)").disabled(model.locked || model.isDemo || !model.hasEngine)
             }
             .overlay(alignment: .bottom) {
                 if model.operation == "Refreshing…" {
@@ -182,6 +210,50 @@ struct SubscriptionsView: View {
                 Text("This removes the subscription and its servers from this Mac.")
             }
         }
+    }
+
+    @ViewBuilder private func actions(for feed: Subscription) -> some View {
+        Button("Rename…", systemImage: "pencil") { model.panel = .renameSubscription(feed.id) }
+            .disabled(model.busy)
+        if feed.url != nil {
+            Button("Refresh", systemImage: "arrow.clockwise") { model.refresh([feed]) }
+                .disabled(model.locked || model.isDemo)
+        }
+        Divider()
+        Button("Remove…", systemImage: "trash", role: .destructive) { removing = feed }
+            .disabled(model.locked || model.isDemo)
+    }
+}
+
+struct RenameSubscription: View {
+    let model: AppModel
+    let feed: Subscription
+    @State private var name: String
+    @Environment(\.dismiss) private var dismiss
+
+    init(model: AppModel, feed: Subscription) {
+        self.model = model
+        self.feed = feed
+        _name = State(initialValue: feed.name)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SheetTitle(title: "Rename Subscription", symbol: "pencil")
+            TextField("Name", text: $name, prompt: Text("Subscription name"))
+                .labelsHidden().textFieldStyle(.roundedBorder)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Rename") {
+                    model.renameSubscription(feed.id, to: name)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.busy || Subscription.displayName(name, fallback: feed.name) == feed.name)
+            }
+        }
+        .padding(24).frame(width: 380)
     }
 }
 
@@ -277,6 +349,7 @@ struct AddSubscription: View {
     @State private var chooseFile = false
     @State private var refresh = Refresh.daily
     @State private var errorText: String?
+    @State private var importing: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
 
     init(model: AppModel, file: URL? = nil) {
@@ -284,11 +357,15 @@ struct AddSubscription: View {
         _localFile = State(initialValue: file)
     }
 
+    private var trimmedLink: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var url: URL? { Subscription.validatedURL(link) }
+    private var suggestedName: String? {
+        url?.host ?? localFile?.deletingPathExtension().lastPathComponent ?? (isShare ? "Server" : nil)
+    }
     private var valid: Bool { url != nil || localFile != nil || isShare }
     private var isShare: Bool {
-        guard let scheme = link.split(separator: ":", maxSplits: 1).first else { return false }
-        return link.contains("://")
+        guard let scheme = trimmedLink.split(separator: ":", maxSplits: 1).first else { return false }
+        return trimmedLink.contains("://")
             && ["ss", "ssr", "trojan", "vmess", "vless", "tuic", "hy2", "hysteria2", "hysteria", "anytls"].contains(
                 scheme.lowercased())
     }
@@ -306,10 +383,10 @@ struct AddSubscription: View {
                 } else {
                     SecureField("Link", text: $link, prompt: Text("HTTPS subscription or server link"))
                 }
-                TextField("Name", text: $name, prompt: Text(url?.host ?? "Optional"))
+                TextField("Name", text: $name, prompt: Text(suggestedName ?? "Optional"))
                 if localFile == nil && !isShare { RefreshPicker(refresh: $refresh) }
             }
-            .formStyle(.columns)
+            .formStyle(.columns).disabled(model.busy)
             if let errorText {
                 Text(errorText).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             } else if !link.isEmpty && !valid {
@@ -320,15 +397,19 @@ struct AddSubscription: View {
                     if localFile == nil { chooseFile = true } else { self.localFile = nil }
                     errorText = nil
                 }
+                .disabled(model.busy)
                 Spacer()
                 if model.busy { ProgressView().controlSize(.small) }
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(localFile == nil ? "Add" : "Import") { Task { await save() } }
-                    .keyboardShortcut(.defaultAction).disabled(!valid)
+                Button("Cancel") {
+                    importing?.cancel()
+                    dismiss()
+                }.keyboardShortcut(.cancelAction)
+                Button(localFile == nil ? "Add" : "Import") { importing = Task { await save() } }
+                    .keyboardShortcut(.defaultAction).disabled(!valid || model.busy)
             }
         }
         .padding(24).frame(width: 470)
-        .disabled(model.busy).interactiveDismissDisabled(model.busy)
+        .interactiveDismissDisabled(model.busy)
         .fileImporter(isPresented: $chooseFile, allowedContentTypes: [.data]) { result in
             if let file = try? result.get() {
                 localFile = file
@@ -340,11 +421,8 @@ struct AddSubscription: View {
     private func save() async {
         errorText = nil
         do {
-            let entered = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let title =
-                entered.isEmpty
-                ? (url?.host ?? localFile?.deletingPathExtension().lastPathComponent ?? "Server") : entered
-            let payload = try localFile.map(Importer.file) ?? (isShare ? Data(link.utf8) : Data())
+            let title = Subscription.displayName(name, fallback: suggestedName ?? "Server")
+            let payload = try localFile.map(Importer.file) ?? (isShare ? Data(trimmedLink.utf8) : Data())
             try await model.add(
                 Subscription(name: title, url: url, payload: payload, refresh: url == nil ? .manual : refresh))
             dismiss()

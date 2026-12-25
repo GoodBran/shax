@@ -3,146 +3,119 @@ import Foundation
 import ShaxKit
 import SystemConfiguration
 
-private func tunnelInterface() -> String? {
-    guard let route = try? run("/sbin/route", ["-n", "get", "-inet", "1.1.1.1"]),
-        let match = route.firstMatch(of: /interface:\s+(utun[0-9]+)/)
-    else { return nil }
-    return String(match.1)
+private func consoleUID() -> uid_t {
+    var uid = uid_t.max
+    guard SCDynamicStoreCopyConsoleUser(nil, &uid, nil) != nil else { return .max }
+    return uid
 }
 
-private func alive(_ request: NetworkRequest) -> Bool {
-    kill(request.appPID, 0) == 0 && kill(request.corePID, 0) == 0
-        && FileManager.default.fileExists(atPath: request.lease.path)
-}
+/// One signed connection owns at most one session. Closing it revokes the
+/// session, including when the app quits or crashes before sending end().
+final class SessionOwner: NSObject, HelperProtocol, @unchecked Sendable {
+    private let pid: pid_t
+    private let user: uid_t
+    private weak var connection: NSXPCConnection?
+    private let lock = NSLock()
+    private var started = false
+    private var cancelled = false
+    private let service: Service
 
-private func dnsPort(_ address: String, available: Bool) -> Bool {
-    for kind in [SOCK_STREAM, SOCK_DGRAM] {
-        let fd = socket(AF_INET, kind, 0)
-        guard fd >= 0 else { return false }
-        defer { close(fd) }
-        var addr = sockaddr_in()
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = UInt16(53).bigEndian
-        addr.sin_addr.s_addr = inet_addr(address)
-        let result = withUnsafePointer(to: &addr) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+    init(_ connection: NSXPCConnection, service: Service) {
+        self.connection = connection
+        self.service = service
+        pid = connection.processIdentifier
+        user = connection.effectiveUserIdentifier
+    }
+
+    var active: Bool { lock.withLock { !cancelled } }
+    var isConsoleUser: Bool { user == consoleUID() }
+
+    func check(reply: @escaping @Sendable (Int) -> Void) {
+        reply(isConsoleUser ? HelperService.version : 0)
+    }
+
+    func begin(_ payload: Data, reply: @escaping @Sendable (String?) -> Void) {
+        do {
+            let request = try HelperService.request(
+                from: payload, peerPID: pid, user: user, consoleUser: consoleUID(), link: Link.current())
+            let first = lock.withLock {
+                guard !started && !cancelled else { return false }
+                started = true
+                return true
             }
+            guard first, service.claim(self) else {
+                reply("Another Shax network session is active. Try again after it disconnects.")
+                return
+            }
+            DispatchQueue.global(qos: .userInitiated).async { [self] in
+                var failure: String?
+                do { try session(request, owner: self) }
+                catch { failure = (error as? Problem)?.message ?? "The network helper couldn’t start." }
+                service.finished()
+                reply(failure)
+            }
+        } catch {
+            reply((error as? Problem)?.message ?? "Invalid Shax network request.")
         }
-        if available ? result != 0 : (result == 0 || errno != EADDRINUSE) { return false }
     }
-    return true
+
+    func ready() {
+        guard let client = connection?.remoteObjectProxyWithErrorHandler({ [weak self] _ in self?.end() })
+            as? HelperClient else { end(); return }
+        client.networkReady()
+    }
+
+    func end() { lock.withLock { cancelled = true } }
 }
 
-private func session(_ request: NetworkRequest) throws {
-    let fm = FileManager.default
-    let folder = request.root.appending(path: "private")
-    guard getuid() == 0, fm.currentDirectoryPath == folder.path,
-        (try fm.attributesOfItem(atPath: folder.path)[.ownerAccountID] as? NSNumber)?.intValue == 0
-    else {
-        throw Problem("Start the network helper from Shax.")
+final class Service: NSObject, NSXPCListenerDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var owner: SessionOwner?
+    private var terminating = false
+
+    func listener(_ listener: NSXPCListener, shouldAcceptNewConnection connection: NSXPCConnection) -> Bool {
+        let user = connection.effectiveUserIdentifier
+        guard user != 0, user != uid_t.max, user == consoleUID() else { return false }
+        let peer = SessionOwner(connection, service: self)
+        connection.exportedInterface = NSXPCInterface(with: HelperProtocol.self)
+        connection.remoteObjectInterface = NSXPCInterface(with: HelperClient.self)
+        connection.exportedObject = peer
+        connection.invalidationHandler = { peer.end() }
+        connection.interruptionHandler = { peer.end() }
+        connection.resume()
+        return true
     }
-    defer { try? fm.removeItem(at: request.root) }
-    try request.validate(current: Link.current())
-    guard alive(request) else { return }
-    let proxies = SCDynamicStoreCopyProxies(nil) as? [String: Any] ?? [:]
-    if ["HTTP", "HTTPS", "SOCKS", "ProxyAutoConfig", "ProxyAutoDiscovery"].contains(where: {
-        (proxies[$0 + "Enable"] as? NSNumber)?.boolValue == true
-    }) {
-        throw Problem("Another system proxy is active. Turn it off or use Local Proxy mode.")
-    }
-    let lock = Darwin.open("/private/var/run/shax-session.lock", O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
-    guard lock >= 0, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-        throw Problem("A Shax network session is already running.")
-    }
-    defer { close(lock) }
-    let service = ServiceSettings(request)
-    let gateway = Gateway(request)
-    let bridge = Process()
-    var tunnel: String?
-    var issue: Error?
-    do {
-        if request.mode == .tun {
-            let exe = folder.appending(path: "bridge")
-            #if SHAX_DISTRIBUTION
-            let requirement = try Distribution.requirement(for: .engine)
-            do {
-                _ = try run("/usr/bin/codesign", ["--verify", "--strict", "-R=" + requirement, exe.path])
-            } catch { throw Problem("The signed Shax engine could not be verified. Reinstall Shax.") }
-            #else
-            do {
-                _ = try run(
-                    "/usr/bin/codesign", ["--verify", "--strict", "-R=" + EngineLocation.signature, exe.path])
-            } catch { throw Problem("TUN requires the signed stable Mihomo engine from Clash Verge.") }
-            #endif
-            guard tunnelInterface() == nil else { throw Problem("Disconnect the other VPN before enabling TUN.") }
-            guard dnsPort(request.dnsAddress, available: true) else {
-                throw Problem("DNS port 53 is already in use on the selected address.")
-            }
-            if request.sharing { try gateway.prepare() }
-            let config = folder.appending(path: "bridge.json")
-            try request.bridgeConfiguration().write(to: config)
-            bridge.executableURL = exe
-            bridge.arguments = ["-d", folder.path, "-f", config.path]
-            bridge.standardInput = FileHandle.nullDevice
-            bridge.standardOutput = FileHandle.nullDevice
-            bridge.standardError = FileHandle.nullDevice
-            try bridge.run()
-            for _ in 0..<60 {
-                Thread.sleep(forTimeInterval: 0.1)
-                guard bridge.isRunning, alive(request) else { break }
-                if let name = tunnelInterface(), dnsPort(request.dnsAddress, available: false),
-                    try run("/sbin/ifconfig", [name]).contains("inet 198.18.")
-                {
-                    tunnel = name
-                    break
-                }
-            }
-            guard let tunnel else {
-                throw Problem(
-                    "Couldn’t verify the TUN route and DNS listener. Disconnect other VPNs and try again.")
-            }
-            if request.sharing { try gateway.enable(on: tunnel) }
+
+    func claim(_ peer: SessionOwner) -> Bool {
+        lock.withLock {
+            guard owner == nil, !terminating else { return false }
+            owner = peer
+            return true
         }
-        guard alive(request) else { throw Problem("Session cancelled.") }
-        try service.apply()
-        try Data("ready".utf8).write(to: request.status)
-        try fm.setAttributes([.posixPermissions: 0o644], ofItemAtPath: request.status.path)
-        var tick = 0
-        while alive(request) {
-            if request.mode == .tun && !bridge.isRunning { throw Problem("The tunnel exited.") }
-            if tick % 10 == 0 {
-                guard Link.current() == request.link else {
-                    throw Problem("The network changed. Reconnect on the new network.")
-                }
-                if let tunnel, tunnelInterface() != tunnel {
-                    throw Problem("The TUN route changed. Reconnect after checking your network.")
-                }
-            }
-            Thread.sleep(forTimeInterval: 0.3)
-            tick += 1
-        }
-    } catch { issue = error }
-
-    var failed = false
-    do { try gateway.stopForwarding() } catch { failed = true }
-    do { try service.restore() } catch { failed = true }
-    if bridge.isRunning {
-        bridge.terminate()
-        bridge.waitUntilExit()
     }
-    do { try gateway.removeFilter() } catch { failed = true }
-    if failed { throw Problem("Restore failed. Inspect the network service and sharing settings.") }
-    if let issue { throw issue }
+
+    func finished() {
+        let exiting = lock.withLock { owner = nil; return terminating }
+        if exiting { exit(EXIT_SUCCESS) }
+    }
+
+    func terminate() {
+        let current = lock.withLock { terminating = true; return owner }
+        guard let current else { exit(EXIT_SUCCESS) }
+        current.end()
+    }
 }
 
-do {
-    guard CommandLine.arguments.count == 2,
-        let data = Data(base64Encoded: CommandLine.arguments[1])
-    else { throw Problem("Open Shax to start a session.") }
-    try session(JSONDecoder().decode(NetworkRequest.self, from: data))
-} catch {
-    print("Shax: " + ((error as? Problem)?.message ?? "Unable to start the network helper."))
-    exit(0)  // osascript returns the sanitized explanation to the app.
-}
+guard getuid() == 0, CommandLine.arguments.count == 1,
+      let requirement = try? Distribution.requirement(for: .app) else { exit(EXIT_FAILURE) }
+
+let service = Service()
+let listener = NSXPCListener(machServiceName: HelperService.name)
+listener.setConnectionCodeSigningRequirement(requirement)
+listener.delegate = service
+signal(SIGTERM, SIG_IGN)
+let termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+termination.setEventHandler { service.terminate() }
+termination.resume()
+listener.resume()
+dispatchMain()

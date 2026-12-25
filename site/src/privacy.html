@@ -1,9 +1,12 @@
 <h1>Privacy</h1>
 <p>Shax works without a Shax account. The app has no analytics SDK, advertising or Shax-operated traffic relay.</p>
 <h2>What stays on your Mac</h2>
-<p>Shax stores subscription links, server settings, device addresses and rules in an encrypted file. The key lives in your login Keychain. The proxy engine needs readable profiles to operate. Shax creates temporary files while importing, testing or connected and removes them during normal shutdown. Forced termination can leave these files behind.</p>
+<p>Shax stores subscription links and names, server settings, recent server IDs, device addresses and rules in an encrypted file. The key lives in your login Keychain. Once you open or save your profiles, Shax keeps the key in memory until you quit so edits and refreshes can reuse it.</p>
+<p>The proxy engine needs readable profiles to operate. Shax creates temporary files while importing, testing or connected and removes them during normal shutdown. Forced termination can leave these files behind.</p>
+<h2>Network Helper</h2>
+<p>With your approval, Shax registers a privileged helper to manage TUN, System Proxy and Gateway. The helper receives local network settings and any allowed device addresses. Your subscription links and server credentials stay in the regular app and its proxy engine. You can <a href="/support/#helper">remove the helper</a> while disconnected.</p>
 <h2>Who handles your traffic</h2>
-<p>Importing or refreshing a link contacts your subscription provider. When you choose automatic server selection or test latency, Shax sends a request to <code>www.gstatic.com</code> through each server. The rule checker works locally.</p>
+<p>Importing or refreshing a subscription link contacts your provider. Scheduled refreshes run while Shax is open and disconnected. When you test latency, Shax sends a request to <code>www.gstatic.com</code> through each server. The rule checker works locally.</p>
 <p>Connections use the servers you choose. Their operators and the sites you visit can see network information. TUN and Gateway use Cloudflare and Google for DNS over HTTPS. Your provider’s policies apply. Use a provider you trust.</p>
 <h2>Removing profiles</h2>
 <p>Disconnect, open Subscriptions and choose Remove from the subscription menu. This removes that subscription and its servers from Shax. Other settings and any independent backups remain.</p>

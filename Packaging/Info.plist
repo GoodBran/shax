@@ -11,9 +11,9 @@
     <key>CFBundleExecutable</key>
     <string>Shax</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.3</string>
+    <string>0.4.0</string>
     <key>CFBundleVersion</key>
-    <string>5</string>
+    <string>7</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Gateway lets devices you allow use this Mac for IPv4 routing and DNS.</string>
     <key>CFBundleIconFile</key>

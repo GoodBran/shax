@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="text-scale" content="scale">
   <title>Shax for Mac · A native proxy client</title>
-  <meta name="description" content="Bring your own subscription to Shax. Switch servers, route individual domains and see live traffic in a native Mac app.">
+  <meta name="description" content="Bring your own subscription to Shax. Switch servers from the Mac menu bar, set rules for individual sites and reconnect to TUN after a one-time setup.">
   <link rel="canonical" href="https://shax.goodbran.com/">
   <meta property="og:title" content="Shax for Mac">
   <meta property="og:description" content="A simpler proxy for Mac. Bring your subscription, choose a server and set your own routing rules.">
@@ -18,7 +18,7 @@
   <link rel="apple-touch-icon" href="/images/icon.png">
   <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/style.css">
-  <script defer src="/tour.js"></script>
+  <script defer src="/tour.js?v={{version}}"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -39,13 +39,13 @@
     <div class="wrap intro">
       <div class="copy">
         <h1>A simpler<br>proxy for Mac.</h1>
-        <p>Bring your own subscription. Switch servers, set rules for individual sites and see your traffic in real time.</p>
+        <p>Bring your own subscription. Switch servers and check speeds from the menu bar. Set rules for individual sites.</p>
         {{action}}
         <p class="requirements">{{platform}}</p>
       </div>
       <figure id="tour">
         <div class="window">
-          <img id="screen" src="/images/connection.webp" width="1560" height="1160" alt="Shax showing a connected server and a live traffic graph" fetchpriority="high">
+          <img id="screen" src="/images/connection.webp?v={{version}}" width="1560" height="1160" alt="Shax showing a TUN connection and a live traffic graph" fetchpriority="high">
         </div>
         <figcaption>
           <div class="views" role="group" aria-label="Preview a Shax window" hidden>
@@ -67,21 +67,21 @@
     <div>
       <h2 id="modes-title">Choose what <br>goes through Shax.</h2>
       <div class="mode-list">
-        <details name="mode" open data-mode="local">
-          <summary>Local Proxy</summary>
-          <p>Copy one address into the apps you choose. Other apps keep using their usual connection.</p>
+        <details name="mode" open data-mode="tun">
+          <summary>TUN</summary>
+          <p>Route traffic through Shax even in apps that ignore proxy settings. TUN is the default on new installs. It’s experimental and needs <a href="/support/#helper">one-time setup</a>.</p>
         </details>
         <details name="mode" data-mode="system">
           <summary>System Proxy</summary>
-          <p>Use Shax in apps that follow your Mac’s HTTP, HTTPS and SOCKS proxy settings. Requires administrator approval.</p>
+          <p>Use Shax in apps that follow your Mac’s HTTP, HTTPS and SOCKS proxy settings. System Proxy uses the same Network Helper as TUN.</p>
         </details>
-        <details name="mode" data-mode="tun">
-          <summary>TUN</summary>
-          <p>Route traffic through a virtual network interface, including apps that ignore system proxy settings. Experimental. Requires administrator approval.</p>
+        <details name="mode" data-mode="local">
+          <summary>Local Proxy</summary>
+          <p>Copy one address into the apps you choose. Other apps keep using their usual connection. No administrator approval is needed.</p>
         </details>
       </div>
     </div>
-    <div class="diagram" aria-hidden="true" data-route="local">
+    <div class="diagram" aria-hidden="true" data-route="tun">
       <svg viewBox="0 0 600 410" xmlns="http://www.w3.org/2000/svg">
         <defs>
           <linearGradient id="line" gradientUnits="userSpaceOnUse" x1="102" x2="501" y1="0" y2="0"><stop stop-color="#087afa"/><stop offset="1" stop-color="#00b5e1"/></linearGradient>
@@ -113,6 +113,7 @@
     <div class="faq">
       <details><summary>Do I need a subscription?</summary><p>You need access to a proxy server. Use an HTTPS subscription, a server link or a local profile. Shax doesn’t sell or supply servers.</p></details>
       <details><summary>Which Macs can run Shax?</summary><p>Shax runs on Apple silicon Macs with macOS Tahoe 26 or later. {{availability}}</p></details>
+      <details><summary>Do I need a password every time?</summary><p>Approve the Network Helper once for TUN, System Proxy and Gateway. You can reconnect while it stays enabled. A Keychain prompt for saved profiles is separate. <a href="/support/#helper">Set up or remove the helper</a>.</p></details>
       <details><summary>Which protocols work?</summary><p>Shax uses Mihomo for Trojan, Shadowsocks, ShadowsocksR, VMess, VLESS and more. Importing a profile brings in its servers and leaves your own Shax rules in place.</p></details>
       <details><summary>Can other devices use my Mac?</summary><p>Experimental Gateway mode lets approved IPv4 addresses on a trusted network use your Mac as their router and DNS server. <a href="/support/#gateway">Read the setup and recovery steps</a> first.</p></details>
       <details><summary>Where do my profiles go?</summary><p>Saved profiles are encrypted on your Mac with a key in Keychain. Shax contacts your provider for updates. Optional latency checks use Google’s connectivity endpoint through each server. <a href="/privacy/">Privacy details</a></p></details>

@@ -10,7 +10,7 @@ enum IllustrationExport {
     static let exampleNetwork = Link(
         service: "example", interface: "en0", address: "192.168.1.20", mask: "255.255.255.0", router: "192.168.1.1")
 
-    private static var exampleProfiles: Preferences {
+    static var exampleProfiles: Preferences {
         var prefs = Preferences()
         func profile(_ name: String, _ age: TimeInterval, _ servers: [(String, String, Int)]) -> Subscription {
             var feed = Subscription(name: name, url: URL(string: "https://\(name.lowercased()).example.com"),
@@ -33,7 +33,7 @@ enum IllustrationExport {
         return prefs
     }
 
-    private static var exampleTraffic: [Rates] {
+    static var exampleTraffic: [Rates] {
         (0..<60).map { i in
             let t = Double(i)
             let down = 3.1 + 1.3 * sin(t / 4.3) + sin(t * 0.85) + 0.54 * sin(t * 1.5)

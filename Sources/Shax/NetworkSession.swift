@@ -1,136 +1,114 @@
-import CryptoKit
 import Foundation
 import ShaxKit
 
-/// One permission prompt per live session. The lease is removed on disconnect;
-/// the helper also checks both processes independently in case the app exits.
+/// The XPC connection owns a single network session. Its invalidation is also
+/// a stop signal, even when the app dies before it can send an explicit end.
 final class NetworkSession: @unchecked Sendable {
-    let request: NetworkRequest
-    private let process = Process()
-    private let output = Pipe()
-    private let lease = NSLock()
-    private var ended = false
-    private var launched = false
-    init(_ request: NetworkRequest) { self.request = request }
+    private final class State: NSObject, HelperClient, @unchecked Sendable {
+        private let lock = NSLock()
+        private var version: Int?
+        private var running = false
+        private var ended = false
+        private var error: String?
 
-    private static func quote(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+        var checkedVersion: Int? { lock.withLock { version } }
+        var ready: Bool { lock.withLock { running && !ended } }
+        var done: Bool { lock.withLock { ended } }
+        var message: String? { lock.withLock { error } }
+
+        func checked(_ value: Int) { lock.withLock { version = value } }
+        func networkReady() { lock.withLock { running = true } }
+        func finish(_ reason: String?) {
+            lock.withLock {
+                guard !ended else { return }
+                ended = true
+                error = reason
+            }
+        }
+
+        func lostContact() {
+            finish("Lost contact with the network helper. Check Connection → Network Helper.")
+        }
     }
 
-    static func script(_ request: NetworkRequest, helper: URL, engine: URL, pinned: String) throws -> String {
-        let digest = SHA256.hash(data: try Data(contentsOf: helper)).map { String(format: "%02x", $0) }.joined()
-        guard digest == pinned else { throw Problem("The network helper changed. Rebuild Shax before continuing.") }
-        let payload = try JSONEncoder().encode(request).base64EncodedString()
-        #if SHAX_DISTRIBUTION
+    private let connection: NSXPCConnection
+    private let state = State()
+
+    convenience init() throws {
         let requirement = try Distribution.requirement(for: .guardTool)
-        let check = "/usr/bin/codesign --verify --strict -R=" + quote(requirement) + " \"$d/private/guard\""
-        #else
-        let check = ":"
-        #endif
-        // Copy into a fresh root-owned folder and validate the copy before executing.
-        // No root process opens any profile, link, user preferences file or user-provided script.
-        let stage =
-            request.mode == .tun
-            ? "/bin/cp \(quote(engine.path)) \"$d/private/bridge\" && /bin/chmod 700 \"$d/private/bridge\""
-            : ":"
-        let command = """
-            set -eu
-            umask 077
-            d=\(quote(request.root.path))
-            /bin/mkdir "$d"
-            /bin/chmod 711 "$d"
-            /bin/mkdir "$d/private"
-            /bin/cp \(quote(helper.path)) "$d/private/guard"
-            /bin/chmod 700 "$d/private/guard"
-            actual=$(/usr/bin/env -i PATH=/usr/bin:/bin /usr/bin/shasum -a 256 "$d/private/guard")
-            [ "\u{24}{actual%% *}" = "\(digest)" ] || exit 1
-            \(check)
-            \(stage)
-            cd "$d/private"
-            exec /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$d/private" "$d/private/guard" \(payload)
-            """
-        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(
-            of: "\"", with: "\\\"")
-        return
-            "with timeout of 604800 seconds\ndo shell script \"\(escaped)\" with administrator privileges\nend timeout\n"
+        let connection = NSXPCConnection(machServiceName: HelperService.name, options: .privileged)
+        connection.setCodeSigningRequirement(requirement)
+        self.init(connection: connection)
     }
 
-    func start() async throws {
-        try request.validate(current: Link.current())
-        let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/ShaxGuard")
-        guard FileManager.default.isExecutableFile(atPath: helper.path), let engine = EngineLocation.binary else {
-            throw Problem("Open the assembled Shax.app to use System Proxy or TUN.")
-        }
-        #if SHAX_DISTRIBUTION
-        // Xcode signs nested code on export. Bind the exact bytes copied on this run
-        // and independently require the app's Developer ID on the privileged copy.
-        let digest = SHA256.hash(data: try Data(contentsOf: helper)).map { String(format: "%02x", $0) }.joined()
-        #else
-        guard let digest = Bundle.main.object(forInfoDictionaryKey: "ShaxHelperSHA256") as? String else {
-            throw Problem("Shax’s network helper is missing its build signature.")
-        }
-        #endif
-        let script = try Self.script(request, helper: helper, engine: URL(filePath: engine), pinned: digest)
-        let input = Pipe()
-        process.executableURL = URL(filePath: "/usr/bin/osascript")
-        process.arguments = ["-"]
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        try lease.withLock {
-            guard !ended else { throw CancellationError() }
-            try FileManager.default.createDirectory(
-                at: request.lease, withIntermediateDirectories: false,
-                attributes: [.posixPermissions: 0o700])
-            try process.run()
-            launched = true
-        }
-        try input.fileHandleForWriting.write(contentsOf: Data(script.utf8))
-        try input.fileHandleForWriting.close()
-        for _ in 0..<1200 {
+    init(connection: NSXPCConnection) {
+        self.connection = connection
+        connection.remoteObjectInterface = NSXPCInterface(with: HelperProtocol.self)
+        connection.exportedInterface = NSXPCInterface(with: HelperClient.self)
+        connection.exportedObject = state
+        connection.invalidationHandler = { [state] in state.lostContact() }
+        connection.interruptionHandler = { [state] in state.lostContact() }
+        connection.resume()
+    }
+
+    private func remote() throws -> HelperProtocol {
+        guard let proxy = connection.remoteObjectProxyWithErrorHandler({ [state] _ in state.lostContact() })
+            as? HelperProtocol else { throw failure() }
+        return proxy
+    }
+
+    /// A signed round trip with no privileges exercised or network changes.
+    func check() async throws {
+        try remote().check { [state] in state.checked($0) }
+        for _ in 0..<100 {
             try Task.checkCancellation()
-            if !process.isRunning { throw failure() }
+            if state.done { throw failure() }
+            if let version = state.checkedVersion {
+                guard version == HelperService.version else {
+                    throw Problem("Update the network helper from Connection → Network Helper.")
+                }
+                return
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        throw Problem("The network helper didn’t respond. Check Connection → Network Helper.")
+    }
+
+    func start(_ request: NetworkRequest) async throws {
+        try await check()
+        try request.validate(current: Link.current())
+        try await begin(request)
+    }
+
+    func begin(_ request: NetworkRequest) async throws {
+        let payload = try JSONEncoder().encode(request)
+        try remote().begin(payload) { [state] in state.finish($0) }
+        for _ in 0..<300 {
+            try Task.checkCancellation()
+            if state.done { throw failure() }
             if ready { return }
-            try await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: .milliseconds(50))
         }
         throw Problem("The network service didn’t start in time.")
     }
 
-    var ready: Bool {
-        process.isRunning && (try? String(contentsOf: request.status, encoding: .utf8)) == "ready"
-    }
-    func failure() -> Problem {
-        if !process.isRunning, let data = try? output.fileHandleForReading.readToEnd(),
-            let message = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            message.hasPrefix("Shax: ")
-        {
-            return Problem(String(message.dropFirst(6)))
-        }
-        return Problem(
-            "Network authorization was cancelled or the helper stopped. Check for an existing VPN or proxy.")
-    }
-    func release() {
-        lease.withLock {
-            guard !ended else { return }
-            ended = true
-            try? FileManager.default.removeItem(at: request.lease)
-        }
-    }
+    var ready: Bool { state.ready }
+    func failure() -> Problem { Problem(state.message ?? "The network session stopped.") }
+
     func stop() async throws {
-        release()
-        guard launched else { return }
-        for _ in 0..<120 {
-            if !process.isRunning { break }
-            try? await Task.sleep(for: .milliseconds(50))
+        defer { release() }
+        guard !state.done, state.checkedVersion == HelperService.version else { return }
+        try remote().end()
+        for _ in 0..<240 {
+            if state.done {
+                if let message = state.message { throw Problem(message) }
+                return
+            }
+            try await Task.sleep(for: .milliseconds(50))
         }
-        if FileManager.default.fileExists(atPath: request.status.path) {
-            throw Problem("Network cleanup is still pending. Check the proxy and DNS settings for this network.")
-        }
-        if !process.isRunning, let data = try? output.fileHandleForReading.readToEnd(),
-            let text = String(data: data, encoding: .utf8), text.contains("Restore failed")
-        {
-            throw Problem("Restore failed. Check this service’s proxy and DNS settings in System Settings.")
-        }
+        throw Problem("Network cleanup is still pending. Check the proxy and DNS settings for this network.")
     }
+
+    func release() { connection.invalidate() }
     deinit { release() }
 }

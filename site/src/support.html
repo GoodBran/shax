@@ -2,16 +2,26 @@
 <p>Use an Apple silicon Mac with macOS 26 or later. You’ll need your own subscription or server. Shax doesn’t provide one.</p>
 <h2>Install</h2>
 <p>{{install}}</p>
+<p>Updating from an earlier release? Disconnect and quit Shax from the menu bar before replacing it in Applications. Shax keeps your saved profiles and proxy mode.</p>
 {{checksum}}
 <h2>Your first connection</h2>
 <ol>
-  <li>Choose <strong>Add Link</strong> for an HTTPS subscription or a single server link. Choose <strong>Import File</strong> for a local Clash YAML, Base64 or text profile up to 8 MB.</li>
-  <li>Pick a server in <strong>Servers</strong>. Optional latency tests contact <code>www.gstatic.com</code> through each server.</li>
-  <li>Open <strong>Connection</strong> and click <strong>Connect</strong>. In Local Proxy, copy the HTTP &amp; SOCKS5 address to the apps you want to use with Shax. A running local proxy doesn’t verify the remote server.</li>
+  <li>Choose <strong>Add Link</strong> for an HTTPS subscription or server link, or <strong>Import File</strong> for a local Clash YAML, Base64 or text profile up to 8 MB. Give it a name now or double-click its name in <strong>Subscriptions</strong> later.</li>
+  <li>Pick a server in <strong>Servers</strong>. Use <strong>Test Latency</strong> to compare servers, then sort by <strong>Lowest Latency</strong>. Testing keeps your selection.</li>
+  <li>Open <strong>Connection</strong>. New installs start disconnected with <strong>TUN</strong> selected. Click <strong>Connect</strong> to begin setup.</li>
 </ol>
-<p>To change the port, routing rules or proxy mode, disconnect first. Closing the window keeps Shax in the menu bar. Use its menu to quit.</p>
-<h2>System Proxy and TUN</h2>
-<p>Disconnect other proxies and VPNs first. These modes request administrator approval for temporary network changes. System Proxy sets HTTP, HTTPS and SOCKS proxies on the current network service. Experimental TUN uses a virtual interface and changes DNS.</p>
+<p>To use Shax with individual apps without administrator approval, select <strong>Local Proxy</strong> before connecting. Copy the HTTP &amp; SOCKS5 address into each app. Use Test Latency to check the remote server.</p>
+<h2 id="helper">Approve the Network Helper once</h2>
+<p>TUN, System Proxy and Gateway share one helper. System Proxy changes the HTTP, HTTPS and SOCKS settings on your active network. Experimental TUN creates a virtual interface and changes DNS.</p>
+<ol>
+  <li>Disconnect other VPNs and proxies. Open Shax from Applications and choose <strong>Connection → Network Helper… → Set Up</strong>.</li>
+  <li>In <strong>System Settings → General → Login Items &amp; Extensions</strong>, allow Shax to run in the background. Approve the change with a Mac administrator account.</li>
+  <li>Return to Shax. When the helper says <strong>Ready</strong>, click <strong>Done</strong>, then <strong>Connect</strong>.</li>
+</ol>
+<p>While the helper stays enabled, reconnecting needs no administrator password. To remove it, disconnect and choose <strong>Connection → Network Helper… → Remove</strong>. If you see a Keychain prompt for <strong>Shax encrypted profiles</strong>, it’s for opening saved profiles. Shax reuses the key until you quit.</p>
+<h2 id="quick-controls">Quick Controls</h2>
+<p>Click the Shax menu bar icon to switch between recent servers or show live speeds. Option-click to connect or disconnect. Right-click for more actions, including Quit. Closing the main window keeps Shax running.</p>
+<p>With Shax active, press <strong>⇧⌘M</strong> for Quick Controls, <strong>⌘K</strong> to connect or disconnect, or <strong>⌘R</strong> to refresh subscriptions while disconnected.</p>
 <h2 id="gateway">Gateway setup and recovery</h2>
 <p>Gateway is experimental and IPv4 only. Use it on a trusted private network. An IP address alone can’t identify a device, and IPv6 or encrypted DNS can bypass the Mac.</p>
 <ol>

@@ -39,6 +39,9 @@ struct ConnectionView: View {
             }
         }
         .confirmStopSharing(model, when: $confirmDisconnect)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if !model.isDemo { model.helperEnabled = NetworkHelper.enabled }
+        }
     }
 
     @ViewBuilder private var header: some View {
@@ -73,8 +76,7 @@ struct ConnectionView: View {
     }
 
     private func serverChoice(_ server: Server) -> some View {
-        let source = model.prefs.preferredID == nil ? "Automatic" : model.selectedFeed?.name
-        return Button {
+        Button {
             model.page = .servers
         } label: {
             HStack(spacing: 12) {
@@ -83,7 +85,7 @@ struct ConnectionView: View {
                     .foregroundStyle(.tint).frame(width: 21)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(server.location).font(.system(size: 14, weight: .semibold))
-                    Text([source, server.transport].compactMap { $0 }.joined(separator: " · "))
+                    Text([model.selectedFeed?.name, server.transport].compactMap { $0 }.joined(separator: " · "))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 .lineLimit(1).truncationMode(.middle)
@@ -100,10 +102,10 @@ struct ConnectionView: View {
     }
 
     private var modeHint: String? {
-        switch model.prefs.mode {
+        switch model.mode {
         case .local: "Only apps you configure"
-        case .system: model.connected ? nil : "Requires administrator approval"
-        case .tun: model.connected ? nil : "Disconnect other VPNs first · Admin approval"
+        case .system: model.connected ? nil : "Uses your current network service"
+        case .tun: model.connected ? nil : "Disconnect other VPNs first"
         }
     }
 
@@ -112,8 +114,12 @@ struct ConnectionView: View {
             RowTitle(title: "Proxy Mode", symbol: "network", detail: modeHint)
             Spacer(minLength: 0)
             if model.connected {
-                lockedValue(model.prefs.mode.rawValue)
+                lockedValue(model.mode.rawValue)
             } else {
+                if !model.isDemo, model.mode != .local, !model.helperEnabled {
+                    Button("Set Up…") { model.panel = .networkHelper }
+                        .help("Set up the network helper").disabled(model.busy)
+                }
                 Picker("Proxy Mode", selection: $model.prefs.mode) {
                     ForEach(Mode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
                 }
@@ -218,7 +224,7 @@ private struct StatusOverview: View {
         if let operation = model.operation { return operation }
         if !model.connected { return "Disconnected" }
         if model.sharing { return "Sharing" }
-        return model.prefs.mode == .local ? "Proxy Running" : "Connected"
+        return model.mode == .local ? "Proxy Running" : "Connected"
     }
 
     var body: some View {
@@ -339,18 +345,20 @@ private struct Activity: View {
     }
 
     private func rate(_ title: String, _ icon: String, _ color: Color, _ value: Double) -> some View {
-        let speed = ByteCountFormatter.string(fromByteCount: Int64(value), countStyle: .decimal)
+        // Match the menu bar and Quick Controls so one speed never appears in two formats.
+        let speed = Rates.speed(value)
         return HStack(spacing: 4) {
             Image(systemName: icon).fontWeight(.semibold).foregroundStyle(color)
-            Text(value == 0 ? "0 B/s" : "\(speed)/s").monospacedDigit()
+            Text(speed).monospacedDigit()
         }
-        .accessibilityElement(children: .combine).accessibilityLabel("\(title), \(speed) per second")
+        .accessibilityElement(children: .combine).accessibilityLabel("\(title), \(speed)")
         .help(title)
     }
 }
 
-private struct TrafficPlot: View {
+struct TrafficPlot: View {
     let rates: [Rates]
+    var compact = false
 
     var body: some View {
         Chart {
@@ -360,7 +368,7 @@ private struct TrafficPlot: View {
         .chartXScale(domain: 0...59)
         .chartYScale(domain: 0...max(1024, rates.map { max($0.down, $0.up) }.max() ?? 0))
         .chartXAxis(.hidden).chartYAxis(.hidden)
-        .frame(height: 64)
+        .frame(height: compact ? 23 : 64)
         .accessibilityLabel("Network speeds over the last minute")
     }
 
@@ -369,18 +377,20 @@ private struct TrafficPlot: View {
         ForEach(0..<rates.count, id: \.self) { i in
             let x = i + 60 - rates.count
             let y = rates[i][keyPath: key]
-            AreaMark(
-                x: .value("Second", x), yStart: .value("Baseline", 0), yEnd: .value("Bytes/s", y),
-                series: .value("Direction", title)
-            )
-            .foregroundStyle(
-                .linearGradient(
-                    colors: [color.opacity(0.20), color.opacity(0.01)],
-                    startPoint: .top, endPoint: .bottom)
-            )
-            .interpolationMethod(.monotone)
+            if !compact {
+                AreaMark(
+                    x: .value("Second", x), yStart: .value("Baseline", 0), yEnd: .value("Bytes/s", y),
+                    series: .value("Direction", title)
+                )
+                .foregroundStyle(
+                    .linearGradient(
+                        colors: [color.opacity(0.20), color.opacity(0.01)],
+                        startPoint: .top, endPoint: .bottom)
+                )
+                .interpolationMethod(.monotone)
+            }
             LineMark(x: .value("Second", x), y: .value("Bytes/s", y), series: .value("Direction", title))
-                .lineStyle(.init(lineWidth: 1.7)).foregroundStyle(color).interpolationMethod(.monotone)
+                .lineStyle(.init(lineWidth: compact ? 1.3 : 1.7)).foregroundStyle(color).interpolationMethod(.monotone)
         }
     }
 }
@@ -396,12 +406,12 @@ struct ConnectionDetails: View {
                 row("Server", model.selected?.location ?? "None")
                 row("Protocol", model.selected?.transport ?? "—")
                 row("Latency", model.selected?.delayText ?? "—")
-                row("Mode", model.prefs.mode.rawValue)
+                row("Mode", model.mode.rawValue)
                 row("Routing", model.prefs.policy.rawValue)
                 row("Gateway", model.sharing ? model.address : "Off")
                 row("HTTP / SOCKS5", model.localAddress)
             }
-            FieldHint(text: model.prefs.mode.explanation)
+            FieldHint(text: model.mode.explanation)
             FieldHint(text: "Use Test Latency in Servers to check the remote connection.")
             HStack {
                 Spacer()

@@ -218,6 +218,12 @@ struct CopyAddress: View {
     }
 }
 
+/// An explicit foreground style hides the system's disabled appearance, so restore it.
+private struct DimmedWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    func body(content: Content) -> some View { content.opacity(enabled ? 1 : 0.38) }
+}
+
 struct EditingLock: View {
     var body: some View {
         Label("Disconnect to edit", systemImage: "lock")
@@ -226,12 +232,15 @@ struct EditingLock: View {
 }
 
 extension View {
+    /// Apply before `.disabled`, which sets the state this reads.
+    func dimsWhenDisabled() -> some View { modifier(DimmedWhenDisabled()) }
+
     @MainActor func confirmStopSharing(_ model: AppModel, when presented: Binding<Bool>) -> some View {
-        alert("Stop Gateway and disconnect?", isPresented: presented) {
+        alert(model.isDemo ? "Stop simulated Gateway?" : "Stop Gateway and disconnect?", isPresented: presented) {
             Button("Cancel", role: .cancel) {}
             Button("Stop Sharing", role: .destructive) { model.setConnected(false) }
         } message: {
-            Text("Restore each device’s router and DNS settings before disconnecting.")
+            Text(model.isDemo ? "This only ends the demo session." : "Restore each device’s router and DNS settings before disconnecting.")
         }
     }
 }

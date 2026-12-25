@@ -14,7 +14,8 @@ const label = release ? 'Download for Mac' : 'Download source'
 const action = '<a class="cta" href="' + url + '"><svg viewBox="0 0 24 24" width="21" height="21" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>' + label + '</a>'
 const variables = {
   action,
-  platform: release ? 'macOS 26+ · Apple silicon · <a href="/support/">v' + release.version + '</a>'
+  version: release?.version ?? 'dev',
+  platform: release ? 'macOS 26+ · Apple silicon · <a href="' + repo + '/releases/tag/v' + release.version + '">What’s new in ' + release.version + '</a>'
                     : 'macOS 26+ · Apple silicon · <a href="/support/">Build with Xcode</a>',
   availability: release ? 'The app is signed with Developer ID and notarized by Apple. Unzip the download and drag Shax to Applications.'
                         : 'The source is available now. The ready-to-run Mac download is pending Apple notarization.',
@@ -40,7 +41,7 @@ for (const [slug,title] of [['privacy','Privacy'],['support','Support'],['404','
   const content = error ? '<h1>Page not found</h1><p><a href="/">Return to Shax</a></p>' : source(slug)
   const page = home.slice(0, home.indexOf('<main'))
     .replace(/<title>[^]*?<link rel="icon"/, '<title>' + title + ' · Shax for Mac</title>\n  <link rel="icon"')
-    .replace('  <script defer src="/tour.js"></script>', '')
+    .replace('  <script defer src="/tour.js?v={{version}}"></script>', '')
     .replaceAll('href="#tour"', 'href="/#tour"')
     .replaceAll('href="#modes"', 'href="/#modes"')
     .replaceAll('href="#questions"', 'href="/#questions"')

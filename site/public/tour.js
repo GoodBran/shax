@@ -1,8 +1,9 @@
 const tour = document.querySelector('.views')
 const picture = document.querySelector('#screen')
+const revision = new URL(picture.src).search
 const status = document.querySelector('#description')
 const captions = {
-  connection: 'Shax showing a connected server and a live traffic graph',
+  connection: 'Shax showing a TUN connection and a live traffic graph',
   servers: 'Servers grouped by subscription with protocol and latency for each server',
   rules: 'Domain rules with Direct, Proxy and Block actions',
   gateway: 'Gateway with one router and DNS address and two allowed devices',
@@ -16,7 +17,7 @@ for (const button of tour.querySelectorAll('button')) {
     const shot = button.dataset.shot
     requested = shot
     const next = new Image()
-    next.src = '/images/' + shot + '.webp'
+    next.src = '/images/' + shot + '.webp' + revision
     try {
       await next.decode()
     } catch {

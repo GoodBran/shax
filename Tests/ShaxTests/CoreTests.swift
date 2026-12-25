@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 import ShaxKit
@@ -10,8 +11,11 @@ final class FixtureServer: @unchecked Sendable {
     let descriptor: Int32
     let port: Int
     let marker: String
-    init(marker: String) throws {
+    let delay: TimeInterval
+    /// The default delay stays above the controller's millisecond precision and its zero/failure sentinel.
+    init(marker: String, delay: TimeInterval = 0.025) throws {
         self.marker = marker
+        self.delay = delay
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         var address = sockaddr_in()
         address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
@@ -66,8 +70,7 @@ final class FixtureServer: @unchecked Sendable {
             _ = readHeader()
         }
         if marker == "204" {
-            // Stay above the controller's millisecond precision and its zero/failure sentinel.
-            Thread.sleep(forTimeInterval: 0.025)
+            Thread.sleep(forTimeInterval: delay)
             write("HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
         } else {
             write("HTTP/1.1 200 OK\r\nContent-Length: \(marker.utf8.count)\r\nConnection: close\r\n\r\n\(marker)")
@@ -192,12 +195,17 @@ struct EngineTests {
         defer { model.shutdown() }
         try await model.add(profile)
         #expect(model.page == .servers && model.selected?.city == "One")
+        #expect(model.prefs.mode == .tun && !model.connected)
+        // Exercise the real loopback listener without asking for system network access.
+        model.prefs.mode = .local
         let port = try freePort()
         model.prefs.port = port
         model.prefs.defaultPath = .direct
         model.setConnected(true)
         for _ in 0..<120 where model.busy { try await Task.sleep(for: .milliseconds(50)) }
         try #require(model.connected, "\(model.problem ?? "no status")")
+        model.renameSubscription(profile.id, to: "Local testing")
+        #expect(model.selectedFeed?.name == "Local testing" && model.selected?.city == "One")
         let url = "http://127.0.0.1:\(origin.port)/"
         #expect(try requestVia(port, url: url) == "direct")
         try await Task.sleep(for: .milliseconds(1200))
@@ -207,6 +215,7 @@ struct EngineTests {
         #expect(!model.connected && !Loopback.socksHandshake(port))
         let reopened = AppModel(vault: vault)
         #expect(!reopened.connected && reopened.prefs.port == port && reopened.selected?.city == "One")
+        #expect(reopened.prefs.mode == .local && reopened.selectedFeed?.name == "Local testing")
         let core = Core()
         let nodes = try await core.launch(reopened.prefs)
         let delays = try await core.latencies(target: url)
@@ -252,6 +261,43 @@ struct EngineTests {
         await engine.stop()
         #expect(!Loopback.socksHandshake(port))
         #expect(!FileManager.default.fileExists(atPath: engine.lifetime.directory.path))
+    }
+
+    @Test @MainActor func refreshAllReusesTheKeyFromLaunch() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appending(path: "v1.sealed")
+        let key = SymmetricKey(size: .bits256)
+        try Vault(location: file, key: key).write(samplePrefs())
+        var lookups = 0
+        let model = AppModel(vault: Vault(location: file) { allowCreation in
+            lookups += 1
+            guard !allowCreation, lookups == 1 else { throw Problem("Unexpected key request") }
+            return key
+        })
+        // Replace only the HTTPS download. Parse both feeds and persist them as in a real refresh.
+        let payload = Data("trojan://fixture@127.0.0.1:28443?sni=example.org#Updated".utf8)
+        model.refresh(model.prefs.feeds) { _ in payload }
+        for _ in 0..<200 where model.busy { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(!model.busy && model.problem == nil)
+        #expect(lookups == 1)
+        let saved = try Vault(location: file, key: key).read()
+        #expect(saved.servers.map(\.city) == ["Updated", "Updated"])
+        #expect(saved.feeds.allSatisfy { $0.payload == payload })
+    }
+
+    @Test @MainActor func namedProfileCanBeImportedAndRenamed() async throws {
+        let model = AppModel()
+        let payload = Data("trojan://example@127.0.0.1:28443?sni=example.org#Demo".utf8)
+        let name = Subscription.displayName("  Travel  ", fallback: "Server")
+        #expect(Subscription.displayName(" \n", fallback: "Local Routes") == "Local Routes")
+        try await model.add(Subscription(name: name, payload: payload, refresh: .manual))
+        let feed = try #require(model.selectedFeed)
+        #expect(feed.name == "Travel" && model.prefs.mode == .tun && !model.connected)
+        model.renameSubscription(feed.id, to: "Weekend")
+        #expect(model.selectedFeed?.name == "Weekend")
+        #expect(model.selected?.id == feed.servers.first?.id)
+        #expect(model.selectedFeed?.payload == payload)
     }
 
     @Test func base64AndShareLinks() async throws {

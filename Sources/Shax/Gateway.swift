@@ -5,9 +5,11 @@ struct GatewayView: View {
     @Bindable var model: AppModel
     @State private var confirmStart = false
     @State private var confirmEnd = false
+    @State private var confirmClear = false
     private var newNetwork: Bool {
-        model.prefs.deviceNetwork != model.link && !model.prefs.devices.isEmpty
+        !offline && model.prefs.deviceNetwork != model.link && !model.prefs.devices.isEmpty
     }
+    private var offline: Bool { model.link?.privateLAN != true }
     private var sharingControls: some View {
         RowGroup {
             HStack(spacing: 12) {
@@ -59,25 +61,31 @@ struct GatewayView: View {
                         Spacer(minLength: 0)
                         Text(device.id).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                         Toggle("Allow \(device.name)", isOn: $device.allowed)
-                            .toggleStyle(.switch).labelsHidden().disabled(newNetwork || model.locked)
+                            .toggleStyle(.switch).labelsHidden().disabled(offline || newNetwork || model.locked)
                         Button("Remove \(device.name)", systemImage: "minus.circle") {
                             let id = device.id
                             model.prefs.devices.removeAll { $0.id == id }
                         }
                         .labelStyle(.iconOnly).buttonStyle(.borderless)
-                        .foregroundStyle(.secondary).disabled(model.locked)
+                        .foregroundStyle(.secondary).dimsWhenDisabled().disabled(model.locked)
                         .help("Remove \(device.name)")
                     }.frame(minHeight: 46)
                     Divider().padding(.leading, 33)
                 }
                 Button("Add Device…", systemImage: "plus") { model.panel = .addDevice }
-                    .buttonStyle(.borderless).foregroundStyle(.tint).frame(minHeight: 46)
-                    .disabled(model.locked || model.link?.privateLAN != true || newNetwork || model.prefs.devices.count >= 64)
+                    .buttonStyle(.borderless).foregroundStyle(.tint).dimsWhenDisabled().frame(minHeight: 46)
+                    .disabled(model.locked || offline || newNetwork || model.prefs.devices.count >= 64)
             }
-            if newNetwork {
-                FieldHint(text: "Network changed. Remove the previous devices before adding new ones.")
-            } else if model.link?.privateLAN != true {
+            if model.isDemo {
+                FieldHint(text: "Simulated devices only. Leave your router and DNS settings unchanged.")
+            } else if offline {
                 FieldHint(text: "Connect to a private Wi-Fi or Ethernet network.")
+            } else if newNetwork {
+                HStack(spacing: 12) {
+                    FieldHint(text: "These devices belong to another network. Reconnect to it, or remove them to set up this one.")
+                    Spacer(minLength: 0)
+                    Button("Remove All…") { confirmClear = true }.disabled(model.locked)
+                }
             } else if model.sharing {
                 FieldHint(text: "Keep this Mac awake. Restore each device’s router and DNS before disconnecting.")
             }
@@ -97,7 +105,9 @@ struct GatewayView: View {
     }
 
     private func changeSharing(_ on: Bool) {
-        if !on {
+        if model.isDemo && (!on || !model.connected) {
+            model.setConnected(on, share: on)
+        } else if !on {
             confirmEnd = true
         } else if model.empty {
             model.page = .subscriptions
@@ -121,8 +131,10 @@ struct GatewayView: View {
             deviceAccess
         }
         .toolbar {
-            Button("Setup Guide", systemImage: "book") { model.panel = .deviceSetup }
-                .labelStyle(.titleAndIcon).help("How to connect a device")
+            if !model.isDemo {
+                Button("Setup Guide", systemImage: "book") { model.panel = .deviceSetup }
+                    .labelStyle(.titleAndIcon).help("How to connect a device")
+            }
         }
         .onAppear { model.readNetwork() }
         .alert("Start Gateway on \(model.address)?", isPresented: $confirmStart) {
@@ -134,15 +146,26 @@ struct GatewayView: View {
             )
         }
         .confirmStopSharing(model, when: $confirmEnd)
+        .alert("Remove all devices?", isPresented: $confirmClear) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove All", role: .destructive) { model.prefs.devices.removeAll() }
+        } message: {
+            Text("Add them again if you return to the previous network.")
+        }
     }
 }
 
 struct AddDevice: View {
     let model: AppModel
     @State private var name = ""
-    @State private var address = ""
+    @State private var input = ""
     @Environment(\.dismiss) private var dismiss
 
+    private var address: String { input.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var example: String {
+        let parts = model.address.split(separator: ".")
+        return parts.count == 4 ? parts.dropLast().joined(separator: ".") + ".x" : "192.168.1.x"
+    }
     private var valid: Bool {
         model.link?.accepts(address) == true && !model.prefs.devices.contains { $0.id == address }
     }
@@ -151,7 +174,7 @@ struct AddDevice: View {
             SheetTitle(title: "Add Device", symbol: "personalhotspot", tint: .green)
             Form {
                 TextField("Name", text: $name, prompt: Text("Optional"))
-                TextField("Device IPv4 Address", text: $address)
+                TextField("IPv4 Address", text: $input, prompt: Text(example))
             }.formStyle(.columns)
             if model.prefs.devices.contains(where: { $0.id == address }) {
                 FieldHint(text: "This address is already on the list.")
@@ -165,7 +188,7 @@ struct AddDevice: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Add") {
                     model.prefs.deviceNetwork = model.link
-                    model.prefs.devices.append(Device(name: name.isEmpty ? "Device" : name, id: address))
+                    model.prefs.devices.append(Device(name: Subscription.displayName(name, fallback: "Device"), id: address))
                     dismiss()
                 }.disabled(!valid || model.locked).keyboardShortcut(.defaultAction)
             }

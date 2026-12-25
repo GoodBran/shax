@@ -55,9 +55,23 @@ struct Subscription: Identifiable, Codable, Sendable {
     var servers: [Server] = []
     var refresh: Refresh = .daily
     var updated: Date = .now
+    /// Fastest first, then untested servers, then failures. Ties keep the provider's order.
+    static func fastestFirst(_ servers: [Server]) -> [Server] {
+        func rank(_ server: Server) -> Int {
+            guard let latency = server.latency else { return Int.max - 1 }
+            return latency > 0 ? latency : Int.max
+        }
+        return servers.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
     var host: String { url?.host ?? "Local profile" }
     var provider: String { "s" + id.uuidString }
     var prefix: String { provider + ":" }
+
+    static func displayName(_ input: String, fallback: String) -> String {
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? fallback : name
+    }
 
     static func validatedURL(_ text: String) -> URL? {
         let link = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -112,24 +126,38 @@ struct Rule: Identifiable, Codable {
     var domain: String
     var destination: Destination
 
+    /// Accept what people paste from a browser, such as a full address or a wildcard.
+    static func domain(from input: String) -> String? {
+        var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("*.") { text.removeFirst(2) }
+        if let name = hostname(text) { return name }
+        let link = text.contains("://") ? text : "https://" + text
+        guard var host = URLComponents(string: link)?.encodedHost else { return nil }
+        if host.hasSuffix(".") { host.removeLast() }
+        return hostname(host)
+    }
+
     static func hostname(_ input: String) -> String? {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard value.utf8.count <= 253,
-            value.wholeMatch(of: /([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/) != nil
+            value.wholeMatch(of: /([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])/) != nil
         else { return nil }
         return value
     }
 }
 
 enum Panel: Identifiable, Hashable {
-    case addSubscription, importProfile(URL), deviceSetup, addDevice, addRule, details
+    case networkHelper
+    case addSubscription, importProfile(URL), renameSubscription(UUID), deviceSetup, addDevice, addRule, details
     var id: Self { self }
 }
 
 struct Preferences: Codable, Sendable {
     var feeds: [Subscription] = []
     var preferredID: String?
-    var mode: Mode = .local
+    // Older sealed profiles have no history. Keep provider-specific IDs in this same store.
+    private var recentServerIDs: [String]?
+    var mode: Mode = .tun
     var port = 17890
     var policy: Policy = .rules
     var devices: [Device] = []
@@ -139,9 +167,37 @@ struct Preferences: Codable, Sendable {
 
     var servers: [Server] { feeds.flatMap(\.servers) }
     var selected: Server? {
-        if let current = servers.first(where: { $0.id == preferredID }) { return current }
-        return servers.filter { ($0.latency ?? 0) > 0 }.min { ($0.latency ?? .max) < ($1.latency ?? .max) }
-            ?? servers.first
+        // Older automatic selections stored the last server in history only.
+        let all = servers
+        let id = preferredID ?? recentServerIDs?.first
+        return all.first { $0.id == id } ?? all.first
+    }
+
+    /// Keep the current endpoint first in Quick Controls.
+    func quickServers(current: String?) -> [Server] {
+        let all = servers
+        var result = [Server]()
+        for id in [current].compactMap({ $0 }) + (recentServerIDs ?? []) {
+            if let match = all.first(where: { $0.id == id }), !result.contains(match) {
+                result.append(match)
+            }
+            if result.count == 3 { return result }
+        }
+        for server in all where !result.contains(server) {
+            result.append(server)
+            if result.count == 3 { break }
+        }
+        return result
+    }
+
+    mutating func rememberServer(_ id: String) {
+        guard servers.contains(where: { $0.id == id }) else { return }
+        recentServerIDs = [id] + (recentServerIDs ?? []).filter { $0 != id }.prefix(2)
+    }
+
+    mutating func pruneServerHistory() {
+        let available = Set(servers.map(\.id))
+        recentServerIDs?.removeAll { !available.contains($0) }
     }
     var orderedRules: [Rule] {
         policy == .all ? [] : rules.sorted { $0.domain.count > $1.domain.count }
@@ -158,7 +214,8 @@ struct Preferences: Codable, Sendable {
 
     mutating func remove(_ id: UUID) {
         feeds.removeAll { $0.id == id }
-        if !servers.contains(where: { $0.id == preferredID }) { preferredID = servers.first?.id }
+        pruneServerHistory()
+        if let id = preferredID, !servers.contains(where: { $0.id == id }) { preferredID = servers.first?.id }
     }
     mutating func updateLatencies(_ values: [String: Int]) {
         for i in feeds.indices {

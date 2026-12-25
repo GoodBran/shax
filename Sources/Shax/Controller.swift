@@ -7,9 +7,9 @@ struct Controller: Sendable {
     let socketPath: String
     private let unavailable = Problem("Shax lost contact with the proxy engine.")
 
-    func request(_ path: String, method: String = "GET", body: [String: Any]? = nil, timeout: Int = 3) throws
-        -> [String: Any]
-    {
+    func request(
+        _ path: String, method: String = "GET", body: [String: Any]? = nil, timeout: Int = 3, accepting: Int? = nil
+    ) throws -> [String: Any] {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw unavailable }
         defer { close(fd) }
@@ -56,7 +56,7 @@ struct Controller: Sendable {
             let headers = String(data: response[..<boundary.lowerBound], encoding: .utf8),
             let code = headers.split(separator: " ").dropFirst().first.flatMap({ Int($0) })
         else { throw unavailable }
-        guard (200..<300).contains(code) else {
+        guard (200..<300).contains(code) || code == accepting else {
             throw Problem(
                 "The engine could not complete the request (HTTP \(code)). Check the server and try again.")
         }

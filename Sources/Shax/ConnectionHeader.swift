@@ -18,8 +18,9 @@ struct ConnectionHeader: View {
             VStack(alignment: .leading, spacing: 9) {
                 HStack(spacing: 12) {
                     StateLight(on: model.connected)
-                    Text(model.connected ? "Connected" : "Disconnected")
+                    Text(model.operation ?? (model.connected ? "Connected" : "Disconnected"))
                         .font(.system(size: compact ? 25 : 29, weight: .bold))
+                        .lineLimit(1).minimumScaleFactor(0.78)
                 }
                 .padding(.leading, 4)
                 if let start = model.started, let server = model.selected {

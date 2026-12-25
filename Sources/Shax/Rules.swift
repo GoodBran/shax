@@ -25,12 +25,12 @@ struct RulesView: View {
                 ForEach($model.prefs.rules) { $rule in
                     HStack(spacing: 10) {
                         action(rule.domain, $rule.destination)
-                        Button("Delete Rule", systemImage: "minus.circle") {
+                        Button("Remove \(rule.domain)", systemImage: "minus.circle") {
                             let id = rule.id
                             model.prefs.rules.removeAll { $0.id == id }
                         }
                         .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-                        .frame(width: 16).help("Remove \(rule.domain)").disabled(!editable)
+                        .frame(width: 16).help("Remove \(rule.domain)").dimsWhenDisabled().disabled(!editable)
                     }
                     .frame(minHeight: 46)
                     Divider()
@@ -39,7 +39,7 @@ struct RulesView: View {
                     .padding(.trailing, 26).frame(minHeight: 46)
                 Divider()
                 Button("Add Rule…", systemImage: "plus") { model.panel = .addRule }
-                    .buttonStyle(.borderless).foregroundStyle(.tint).frame(minHeight: 46)
+                    .buttonStyle(.borderless).foregroundStyle(.tint).dimsWhenDisabled().frame(minHeight: 46)
                     .disabled(!editable)
             }
 
@@ -48,7 +48,7 @@ struct RulesView: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Test a Domain", text: $lookup, prompt: Text("Test a domain"))
                         .labelsHidden().textFieldStyle(.plain)
-                    if let destination = model.prefs.route(for: lookup) {
+                    if let destination = Rule.domain(from: lookup).flatMap(model.prefs.route) {
                         Text(destination == .proxy ? "Proxy · " + (model.selected?.city ?? "No server") : destination.rawValue)
                             .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             .frame(maxWidth: 210, alignment: .trailing)
@@ -87,14 +87,21 @@ struct AddRule: View {
     @State private var domain = ""
     @State private var action: Destination = .direct
     @Environment(\.dismiss) private var dismiss
-    private var normalized: String? { Rule.hostname(domain) }
+    private var normalized: String? { Rule.domain(from: domain) }
+    private var hint: String {
+        if domain.isEmpty { return "Includes every subdomain." }
+        guard let normalized else { return "Enter a domain such as example.com." }
+        return duplicate ? "A rule for \(normalized) already exists." : "Applies to \(normalized) and its subdomains."
+    }
     private var duplicate: Bool { model.prefs.rules.contains { $0.domain == normalized } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SheetTitle(title: "Add Domain Rule", symbol: "arrow.triangle.branch", tint: .gray)
-            TextField("example.com", text: $domain).controlSize(.large)
-            if duplicate { Text("A rule for this domain already exists.").foregroundStyle(.orange) }
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Domain", text: $domain, prompt: Text("example.com")).labelsHidden().controlSize(.large)
+                FieldHint(text: hint)
+            }
             Picker("Action", selection: $action) {
                 ForEach(Destination.allCases, id: \.self) { option in Text(option.rawValue).tag(option) }
             }.pickerStyle(.segmented)

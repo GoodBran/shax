@@ -15,14 +15,16 @@ codesign --verify --strict --deep "$app"
 spctl --assess --type execute --verbose=2 "$app"
 check_signature() {
     local req="anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$team\" and identifier \"$1\""
-    codesign --verify --strict -R="$req" "$2"
+    codesign --verify --strict -R="$req and !(entitlement[\"com.apple.security.get-task-allow\"] exists)" "$2"
     codesign -dv "$2" 2>&1 | grep 'flags=.*runtime' >/dev/null
 }
 check_signature com.goodbran.shax "$app"
 check_signature com.goodbran.shax.guard "$app/Contents/Helpers/ShaxGuard"
 check_signature com.goodbran.shax.mihomo "$app/Contents/Helpers/mihomo"
+cmp Packaging/network-helper.plist "$app/Contents/Library/LaunchDaemons/com.goodbran.shax.guard.plist"
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+grep -Fx "https://github.com/GoodBran/shax/releases/tag/v$version" "$app/Contents/Resources/THIRD-PARTY.txt" > /dev/null
 folder="$PWD/dist/release-$version"
 mkdir -p "$folder"
 zip="Shax-$version-macOS-arm64.zip"

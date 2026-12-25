@@ -63,7 +63,7 @@ final class CoreLifetime: @unchecked Sendable {
 
 actor Core {
     nonisolated let lifetime = CoreLifetime()
-    private var controller: Controller {
+    private nonisolated var controller: Controller {
         Controller(socketPath: lifetime.directory.appending(path: "api.sock").path)
     }
     private var known: Set<String> = []
@@ -117,6 +117,10 @@ actor Core {
             }
             try Self.configuration(settings, interface: interface).write(to: folder.appending(path: "config.yaml"))
             try lifetime.run()
+            // The API answers before every provider has loaded. Give the slower ones time to finish,
+            // but don't let one unusable subscription hold up the others.
+            var usable = [Server]()
+            var partial = 0
             for _ in 0..<100 {
                 try Task.checkCancellation()
                 guard !stopRequested, lifetime.process.isRunning else { throw invalid }
@@ -124,23 +128,32 @@ actor Core {
                     let providers = info["providers"] as? [String: [String: Any]]
                 {
                     var all: [Server] = []
+                    var ids = Set<String>()
+                    var pending = false
                     for feed in settings.feeds {
                         let nodes = providers[feed.provider]?["proxies"] as? [[String: Any]] ?? []
                         for node in nodes {
                             guard let id = node["name"] as? String, id.hasPrefix(feed.prefix),
-                                let type = node["type"] as? String, !known.contains(id)
+                                let type = node["type"] as? String, !ids.contains(id)
                             else { continue }
                             let name = String(id.dropFirst(feed.prefix.count))
                             guard !name.isEmpty else { continue }
-                            known.insert(id)
+                            ids.insert(id)
                             all.append(Server(id: id, city: name, transport: Self.displayType(type)))
                         }
+                        if !ids.contains(where: { $0.hasPrefix(feed.prefix) }) { pending = true }
                     }
-                    if !all.isEmpty { return all }
+                    if !all.isEmpty {
+                        partial += 1
+                        known = ids
+                        usable = all
+                        if !pending || partial > 50 { return usable }
+                    }
                 }
                 try await Task.sleep(for: .milliseconds(40))
             }
-            throw invalid
+            guard !usable.isEmpty else { throw invalid }
+            return usable
         } catch {
             await stop()
             throw error
@@ -175,12 +188,16 @@ actor Core {
         throw Problem("The local proxy did not start on port \(port).")
     }
 
-    func latencies(target: String = "https://www.gstatic.com/generate_204") throws -> [String: Int] {
+    /// Runs outside the actor so live traffic and session checks continue during a slow test.
+    @concurrent nonisolated func latencies(
+        target: String = "https://www.gstatic.com/generate_204"
+    ) async throws -> [String: Int] {
         guard let encoded = target.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else {
             throw Problem("Invalid latency URL.")
         }
         let path = "/group/Shax/delay?timeout=5000&url=\(encoded)&expected=204"
-        let result = try controller.request(path, timeout: 45)
+        // Mihomo answers 504 when no server responds. That is a result, not an engine failure.
+        let result = try controller.request(path, timeout: 45, accepting: 504)
         return result.compactMapValues { $0 as? Int }
     }
 
@@ -195,10 +212,13 @@ actor Core {
     func stop() async {
         stopRequested = true
         lifetime.end()
-        for _ in 0..<80 {
-            if !lifetime.process.isRunning { break }
-            try? await Task.sleep(for: .milliseconds(25))
-        }
+        // A cancelled import still has to wait for its engine to exit.
+        await Task.detached { [lifetime] in
+            for _ in 0..<80 {
+                if !lifetime.process.isRunning { break }
+                try? await Task.sleep(for: .milliseconds(25))
+            }
+        }.value
         if !lifetime.process.isRunning { try? FileManager.default.removeItem(at: lifetime.directory) }
     }
 }

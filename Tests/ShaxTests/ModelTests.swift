@@ -24,7 +24,7 @@ func samplePrefs() -> Preferences {
 @Test @MainActor func startsDisconnectedAndNavigationRemembersVisits() {
     let model = AppModel()
     #expect(model.empty && !model.connected && !model.sharing)
-    #expect(model.header == .overview && model.prefs.mode == .local)
+    #expect(model.header == .overview && model.prefs.mode == .tun)
     model.goBack()
     #expect(model.page == .connection && !model.canGoBack)
     model.page = .servers
@@ -54,6 +54,9 @@ func samplePrefs() -> Preferences {
     #expect(results("  dns ") == [.gateway])
     #expect(results("TUN") == [.connection])
     #expect(results("ssR") == [.servers])
+    #expect(results("Test Latency") == [.servers])
+    #expect(results("Choose Fastest").isEmpty && results("Automatic").isEmpty)
+    #expect(results("Rename") == [.subscriptions])
     #expect(results("example.com") == [.subscriptions])
     #expect(results("secret-example-key").isEmpty)
     model.remove(model.prefs.feeds[0].id)
@@ -87,12 +90,93 @@ func samplePrefs() -> Preferences {
     #expect(throws: (any Error).self) { try vault.read() }
 }
 
-@Test func selectionAndLatency() {
+@Test @MainActor func profileKeyIsLazyAndScopedToOneVault() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appending(path: "v1.sealed")
+    let key = SymmetricKey(size: .bits256)
+    var requests = [Bool]()
+    func open() -> AppModel {
+        AppModel(vault: Vault(location: file) { allowCreation in
+            requests.append(allowCreation)
+            return key
+        })
+    }
+
+    let fresh = open()
+    #expect(requests.isEmpty && !FileManager.default.fileExists(atPath: file.path))
+    fresh.prefs = samplePrefs()
+    fresh.pick(fresh.servers[1].id)
+    #expect(requests == [true])
+
+    let saved = try Data(contentsOf: file)
+    let reopened = open()
+    #expect(try Data(contentsOf: file) == saved)
+    #expect(reopened.selected?.city == "Hong Kong")
+    reopened.renameSubscription(reopened.prefs.feeds[0].id, to: "Home")
+    reopened.prefs.feeds[0].refresh = .manual
+    reopened.pick(reopened.servers[0].id)
+    #expect(requests == [true, false])
+    #expect(try Vault(location: file, key: key).read().feeds[0].name == "Home")
+}
+
+@Test @MainActor func deniedKeyAccessLeavesSavedProfilesUntouched() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appending(path: "v1.sealed")
+    let key = SymmetricKey(size: .bits256)
+    try Vault(location: file, key: key).write(samplePrefs())
+    let saved = try Data(contentsOf: file)
+    var requests = [Bool]()
+    let locked = AppModel(vault: Vault(location: file) { allowCreation in
+        requests.append(allowCreation)
+        throw Problem("Access denied")
+    })
+    #expect(locked.problem != nil && locked.empty)
+    locked.prefs.port = 8181
+    #expect(requests == [false])
+    #expect(try Data(contentsOf: file) == saved)
+    #expect(try Vault(location: file, key: key).read().feeds.count == 2)
+}
+
+@Test @MainActor func renamingPreservesProfileAndSavedMode() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let vault = Vault(location: dir.appending(path: "profiles"), key: SymmetricKey(size: .bits256))
+    #expect(try vault.read().mode == .tun)
+    var prefs = samplePrefs()
+    prefs.mode = .local
+    try vault.write(prefs)
+    let model = AppModel(vault: vault)
+    let feed = try #require(model.selectedFeed)
+    let oldConfiguration = try Core.configuration(model.prefs)
+    model.renameSubscription(feed.id, to: "  Home · 東京 \n")
+    model.renameSubscription(feed.id, to: "  \n")
+    model.renameSubscription(UUID(), to: "Other")
+    #expect(model.selectedFeed?.name == "Home · 東京")
+    #expect(model.matches(.subscriptions, search: "Home"))
+    #expect(try Core.configuration(model.prefs) == oldConfiguration)
+    let reopened = AppModel(vault: vault)
+    let renamed = try #require(reopened.selectedFeed)
+    #expect(renamed.id == feed.id && renamed.name == "Home · 東京")
+    #expect(renamed.servers == feed.servers && renamed.url == feed.url && renamed.payload == feed.payload)
+    #expect(renamed.updated == feed.updated && renamed.refresh == feed.refresh)
+    #expect(reopened.prefs.feeds[1].name == prefs.feeds[1].name)
+    #expect(reopened.prefs.mode == .local && !reopened.connected)
+    #expect(reopened.quickTitle(for: feed.servers[0]).contains(renamed.name))
+}
+
+@Test func selectionIsIndependentOfLatency() {
     var prefs = samplePrefs()
     #expect(prefs.selected?.city == "Tokyo")
     prefs.preferredID = nil
+    #expect(prefs.selected?.city == "Tokyo")
+    prefs.rememberServer(prefs.servers[1].id)
     #expect(prefs.selected?.city == "Hong Kong")
-    prefs.updateLatencies([prefs.servers[0].id: 244])
+    prefs.updateLatencies([prefs.servers[0].id: 1])
+    #expect(prefs.selected?.city == "Hong Kong")
+    prefs.preferredID = prefs.servers[0].id
+    prefs.updateLatencies([prefs.servers[1].id: 15])
     #expect(prefs.selected?.city == "Tokyo")
     prefs.remove(prefs.feeds[0].id)
     #expect(prefs.selected?.city == "Hong Kong")
@@ -148,30 +232,6 @@ func samplePrefs() -> Preferences {
     #expect(object["allow-lan"] as? Bool == false)
     #expect(object["mixed-port"] as? Int == 0)
     #expect(object["tun"] == nil)
-}
-
-@Test func adminLauncherCompilesWithoutExecutingAndRejectsChangedHelper() throws {
-    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
-    defer { try? FileManager.default.removeItem(at: dir) }
-    let req = NetworkRequest(
-        id: UUID(), appPID: 10, corePID: 11, mode: .tun, port: 17890, link: homeLAN, clients: ["192.168.2.31"])
-    let fixture = dir.appending(path: "Path with 'quotes' & spaces")
-    let data = Data("test-only".utf8)
-    try data.write(to: fixture)
-    let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    let script = try NetworkSession.script(req, helper: fixture, engine: fixture, pinned: digest)
-    #expect(throws: Problem.self) {
-        try NetworkSession.script(req, helper: fixture, engine: fixture, pinned: "bad")
-    }
-    let file = dir.appending(path: "test.applescript")
-    try script.write(to: file, atomically: true, encoding: .utf8)
-    let compiler = Process()
-    compiler.executableURL = URL(filePath: "/usr/bin/osacompile")
-    compiler.arguments = ["-o", dir.appending(path: "dry-run.scpt").path, file.path]
-    try compiler.run()
-    compiler.waitUntilExit()
-    #expect(compiler.terminationStatus == 0)
 }
 
 @Test @MainActor func portEditorOnlyAcceptsUsablePortNumbers() {

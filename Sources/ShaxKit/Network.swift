@@ -15,9 +15,9 @@ public enum Mode: String, Codable, CaseIterable, Sendable {
         switch self {
         case .local: "Only apps configured with this HTTP or SOCKS5 address use Shax."
         case .system:
-            "Sets HTTP, HTTPS and SOCKS proxies on the current network service until you disconnect. Requires administrator approval."
+            "Sets HTTP, HTTPS and SOCKS proxies until you disconnect. Approve the network helper once in System Settings."
         case .tun:
-            "Routes this Mac’s traffic through a virtual interface. Requires administrator approval. Disconnect other VPNs first."
+            "Routes traffic through a virtual interface. Approve the network helper once in System Settings. Disconnect other VPNs first."
         }
     }
 }
@@ -90,6 +90,7 @@ public enum EngineLocation {
         #"anchor apple generic and certificate leaf[subject.OU] = "JPH3Z7PPBB" and identifier "verge-mihomo""#
     public static var binary: String? {
         #if DEBUG
+        if Bundle.main.bundleIdentifier == "local.shax.demo" { return nil }
         if let fixture = ProcessInfo.processInfo.environment["SHAX_TEST_ENGINE"],
            Bundle.main.bundleURL.pathExtension != "app", FileManager.default.isExecutableFile(atPath: fixture) {
             return fixture
@@ -121,14 +122,12 @@ public struct NetworkRequest: Codable, Sendable {
         self.clients = clients
     }
     public var root: URL { URL(filePath: "/private/var/run/shax-\(id.uuidString)") }
-    public var lease: URL { URL(filePath: "/private/tmp/shax-\(id.uuidString)") }
-    public var status: URL { root.appending(path: "status") }
     public var sharing: Bool { !clients.isEmpty }
     public var dnsAddress: String { sharing ? link.address : "127.0.0.1" }
 
     public func validate(current: Link?) throws {
         guard mode != .local, link == current, link.physical, (1024...65535).contains(port),
-            appPID > 1, corePID > 1
+            appPID > 1, corePID > 1, appPID != corePID
         else {
             throw Problem("Connect to Wi-Fi or Ethernet and disconnect other VPNs first.")
         }

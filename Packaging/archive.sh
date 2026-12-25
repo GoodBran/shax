@@ -12,6 +12,9 @@ archive="$work/Shax.xcarchive"
 app="$archive/Products/Applications/Shax.app"
 contents="$app/Contents"
 mkdir -p "$contents/"{MacOS,Helpers,Resources} "$work/icons"
+mkdir -p "$contents/Library/LaunchDaemons"
+cp Packaging/network-helper.plist "$contents/Library/LaunchDaemons/com.goodbran.shax.guard.plist"
+plutil -lint "$contents/Library/LaunchDaemons/com.goodbran.shax.guard.plist"
 swift build --configuration release --arch arm64 --scratch-path "$build" \
     -Xswiftc -DSHAX_DISTRIBUTION -Xswiftc -file-prefix-map -Xswiftc "$PWD=." \
     -Xswiftc -gnone -Xlinker -dead_strip
@@ -37,9 +40,11 @@ from pathlib import Path
 root = Path(sys.argv[1])
 path = root / 'Products/Applications/Shax.app/Contents/Info.plist'
 app = plistlib.loads(path.read_bytes())
-app.update(CFBundleIdentifier="com.goodbran.shax", CFBundleShortVersionString="0.3.0",
-           CFBundleVersion="6", CFBundleSupportedPlatforms=["MacOSX"], DTPlatformName="macosx",
+app.update(CFBundleIdentifier="com.goodbran.shax",
+           CFBundleSupportedPlatforms=["MacOSX"], DTPlatformName="macosx",
            NSPrincipalClass="NSApplication")
+notice = path.parent / "Resources/THIRD-PARTY.txt"
+notice.write_text(notice.read_text().replace("@SHAX_VERSION@", app["CFBundleShortVersionString"]))
 path.write_bytes(plistlib.dumps(app))
 properties = dict(ApplicationPath="Applications/Shax.app", Architectures=["arm64"],
                   Team=os.environ["DEVELOPMENT_TEAM"], SigningIdentity=os.environ["SIGNING_IDENTITY"])

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.goodbran.shax.guard</string>
+    <key>BundleProgram</key>
+    <string>Contents/Helpers/ShaxGuard</string>
+    <key>MachServices</key>
+    <dict>
+        <key>com.goodbran.shax.guard</key>
+        <true/>
+    </dict>
+    <key>AssociatedBundleIdentifiers</key>
+    <array><string>com.goodbran.shax</string></array>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>ExitTimeOut</key>
+    <integer>20</integer>
+</dict>
+</plist>

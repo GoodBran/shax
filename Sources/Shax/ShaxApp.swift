@@ -3,6 +3,8 @@ import SwiftUI
 
 @main
 struct ShaxApp: App {
+    @NSApplicationDelegateAdaptor(ShaxDelegate.self) private var delegate
+    @Environment(\.openWindow) private var openWindow
     @State private var model = AppModel.live()
     @State private var searchRequest = 0
 
@@ -11,9 +13,7 @@ struct ShaxApp: App {
         Window("Shax", id: "main") {
             MainView(model: model, searchRequest: searchRequest)
                 .frame(minWidth: 698, minHeight: 528)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) {
-                    _ in model.shutdown()
-                }
+                .onAppear { delegate.installMenuBar(model: model, openWindow: openWindow) }
                 .task {
                     #if DEBUG
                         if IllustrationExport.isRunning {
@@ -27,11 +27,13 @@ struct ShaxApp: App {
         .commands {
             SidebarCommands()
             CommandGroup(after: .textEditing) {
-                Button("Search Sidebar") { searchRequest += 1 }
+                Button(model.searchesServers ? "Search Servers" : "Search Sidebar") { searchRequest += 1 }
                     .keyboardShortcut("f")
                     .disabled(model.panel != nil)
             }
             CommandGroup(after: .sidebar) {
+                Button("Quick Controls") { delegate.showQuickControls() }
+                    .keyboardShortcut("m", modifiers: [.command, .shift])
                 Picker("Connection Header", selection: $preview.header) {
                     ForEach(ConnectionHeaderStyle.allCases, id: \.self) { style in
                         Text(style.rawValue).tag(style)
@@ -45,7 +47,29 @@ struct ShaxApp: App {
                     model.panel = .addSubscription
                 }
                 .keyboardShortcut("n")
-                .disabled(model.locked || model.panel != nil || !model.hasEngine)
+                .disabled(model.isDemo || model.locked || model.panel != nil || !model.hasEngine)
+            }
+            CommandGroup(replacing: .help) {
+                Link("Shax Help", destination: URL(string: "https://shax.goodbran.com/support/")!)
+            }
+            CommandMenu("Connection") {
+                Button(model.toggleTitle) { delegate.toggleConnection() }
+                    .keyboardShortcut("k")
+                    .disabled(!model.canToggleConnection)
+                if !model.isDemo {
+                    Button("Network Helper…") {
+                        openWindow(id: "main")
+                        model.panel = .networkHelper
+                    }
+                    .disabled(model.locked || model.panel != nil)
+                }
+                Divider()
+                Button("Test Latency") { model.testLatency() }
+                    .keyboardShortcut("t")
+                    .disabled(model.busy || model.empty || !model.hasEngine || model.panel != nil)
+                Button("Refresh Subscriptions") { model.refresh(model.prefs.feeds) }
+                    .keyboardShortcut("r")
+                    .disabled(!model.canRefresh || model.panel != nil)
             }
             CommandMenu("Navigate") {
                 ForEach(Array(Page.allCases.enumerated()), id: \.offset) { index, page in
@@ -54,16 +78,6 @@ struct ShaxApp: App {
                 }
             }
         }
-        MenuBarExtra {
-            QuickControls(model: model)
-        } label: {
-            let status = model.connected ? "Shax, connected" : "Shax, disconnected"
-            Image(nsImage: ShaxMenuIcon.image(connected: model.connected))
-                .renderingMode(.template)
-                .accessibilityLabel(status)
-                .help(status)
-        }
-        .menuBarExtraStyle(.window)
     }
 }
 
@@ -109,7 +123,7 @@ struct MainView: View {
             Group {
                 switch page {
                 case .connection: ConnectionView(model: model)
-                case .servers: ServersView(model: model)
+                case .servers: ServersView(model: model, searchRequest: searchRequest)
                 case .subscriptions: SubscriptionsView(model: model)
                 case .gateway: GatewayView(model: model)
                 case .rules: RulesView(model: model)
@@ -118,6 +132,7 @@ struct MainView: View {
             .formStyle(.grouped)
             .frame(minWidth: 472, maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle(page.rawValue)
+            .navigationSubtitle(model.isDemo ? "Demo · Simulated network" : "")
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {
                     Button("Back", systemImage: "chevron.left", action: model.goBack)
@@ -130,13 +145,20 @@ struct MainView: View {
             }
         }
         .onChange(of: searchRequest) {
+            // Servers has its own field, so ⌘F searches the list in front of you.
+            guard !model.searchesServers else { return }
             columns = .all
             searchFocused = true
         }
         .sheet(item: $model.panel) { panel in
             switch panel {
+            case .networkHelper: NetworkHelperSheet(model: model)
             case .addSubscription: AddSubscription(model: model)
             case .importProfile(let url): AddSubscription(model: model, file: url)
+            case .renameSubscription(let id):
+                if let feed = model.prefs.feeds.first(where: { $0.id == id }) {
+                    RenameSubscription(model: model, feed: feed)
+                }
             case .addDevice: AddDevice(model: model)
             case .deviceSetup: SetupGuide(model: model)
             case .addRule: AddRule(model: model)
@@ -183,7 +205,7 @@ struct MainView: View {
         .background(.primary.opacity(0.055), in: Capsule())
         .overlay(Capsule().strokeBorder(searchFocused ? Color.accentColor : .clear, lineWidth: 2))
         .padding(.horizontal, 12).padding(.bottom, 14)
-        .help("Search Sidebar (⌘F)")
+        .help(model.searchesServers ? "Search Sidebar" : "Search Sidebar (⌘F)")
     }
 
     private var identity: some View {
@@ -193,13 +215,13 @@ struct MainView: View {
             HStack(spacing: 10) {
                 AppMark(size: 36)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Shax").font(.system(size: 16, weight: .semibold))
+                    Text(model.appName).font(.system(size: 16, weight: .semibold))
                     if !model.empty {
                         HStack(spacing: 5) {
                             if model.connected {
                                 Circle().fill(.green).frame(width: 6, height: 6)
                             }
-                            Text(model.sharing ? "Gateway" : model.prefs.mode.rawValue)
+                            Text(model.sharing ? "Gateway" : model.mode.rawValue)
                                 .font(.callout).foregroundStyle(.secondary)
                         }
                     }
@@ -213,97 +235,28 @@ struct MainView: View {
         .help("About Shax")
         .popover(isPresented: $showAppInfo) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Shax").font(.headline)
-                Text(
-                    model.hasEngine
-                        ? "Mihomo engine · Profiles encrypted on this Mac"
-                        : "Install Mihomo or Clash Verge to add servers."
-                )
-                .fixedSize(horizontal: false, vertical: true)
-                if let path = EngineLocation.binary {
-                    Text(path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.appName).font(.headline)
+                    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                        Text("Version \(version)").font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                }
+                if model.isDemo {
+                    Text("Sample traffic and servers. Changes reset when you quit.")
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(
+                        model.hasEngine
+                            ? "Mihomo engine · Profiles encrypted on this Mac"
+                            : "Install Mihomo or Clash Verge to add servers."
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+                    if let path = EngineLocation.binary {
+                        Text(path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
                 }
             }
             .padding(20).frame(width: 266)
         }
-    }
-}
-
-struct QuickControls: View {
-    @Bindable var model: AppModel
-    @Environment(\.openWindow) private var open
-    @Environment(\.dismiss) private var dismiss
-    @State private var confirmStop = false
-
-    private func showApp() {
-        dismiss()
-        open(id: "main")
-        NSApp.activate()
-    }
-
-    private var connection: Binding<Bool> {
-        Binding(get: { model.connected }, set: { on in
-            if !on && model.sharing { confirmStop = true }
-            else { model.setConnected(on) }
-        })
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                AppMark(size: 36)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Shax").font(.headline)
-                    if !model.empty {
-                        Text(model.operation ?? (model.connected ? model.prefs.mode.rawValue : "Disconnected"))
-                            .foregroundStyle(.secondary).font(.callout)
-                    }
-                }
-                Spacer()
-                if !model.empty {
-                    Toggle("Connection", isOn: connection)
-                        .toggleStyle(.switch).labelsHidden()
-                        .disabled(model.selected == nil || model.busy || model.panel != nil || !model.hasEngine)
-                }
-            }
-            if !model.empty {
-                Divider()
-                Picker("Server", selection: Binding(get: { model.prefs.preferredID }, set: { model.pick($0) })) {
-                    Text("Automatic").tag(Server.ID?.none)
-                    ForEach(model.servers) { server in
-                        Text("\(server.city) · \(server.transport)").tag(Optional(server.id))
-                    }
-                }
-                .disabled(model.busy || model.panel != nil)
-                if model.connected && model.prefs.mode == .local {
-                    LabeledContent("HTTP & SOCKS5") { CopyAddress(address: model.localAddress) }
-                        .font(.callout)
-                }
-            }
-            if let problem = model.problem { Text(problem).font(.caption).foregroundStyle(.secondary) }
-            if model.sharing {
-                Label(
-                    model.connectedCount == 1
-                        ? "1 device allowed" : "\(model.connectedCount) devices allowed",
-                    systemImage: "wifi.router"
-                )
-                .foregroundStyle(.secondary)
-            }
-            Divider()
-            HStack {
-                if model.empty {
-                    Button("Set Up Shax…") {
-                        model.page = .connection
-                        showApp()
-                    }.buttonStyle(.glassProminent)
-                } else {
-                    Button("Open Shax", action: showApp)
-                }
-                Spacer()
-                Button("Quit") { NSApp.terminate(nil) }
-            }
-        }
-        .padding(17).frame(width: 300)
-        .confirmStopSharing(model, when: $confirmStop)
     }
 }

@@ -30,7 +30,8 @@ enum Importer {
         let session = URLSession(configuration: configuration, delegate: HTTPSOnly(), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
-        request.setValue("clash.meta/1.19 Shax/0.3", forHTTPHeaderField: "User-Agent")
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        request.setValue("clash.meta/1.19 Shax/\(version)", forHTTPHeaderField: "User-Agent")
         do {
             let (stream, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
@@ -75,7 +76,8 @@ enum Importer {
     }
 }
 
-struct Vault {
+/// One vault per running app. Keep the profile key in memory only for this session.
+final class Vault {
     #if SHAX_DISTRIBUTION
     private static let directory = "com.goodbran.shax"
     private static let service = "com.goodbran.shax.vault"
@@ -84,16 +86,22 @@ struct Vault {
     private static let service = "local.shax.proxy.vault"
     #endif
     let location: URL
-    private let injectedKey: SymmetricKey?
+    private let loadKey: (_ allowCreation: Bool) throws -> SymmetricKey
+    private var sessionKey: SymmetricKey?
+
     init(
         location: URL = URL.applicationSupportDirectory.appending(path: Vault.directory + "/v1.sealed"),
-        key: SymmetricKey? = nil
+        loadKey: @escaping (_ allowCreation: Bool) throws -> SymmetricKey = Vault.keychainKey
     ) {
         self.location = location
-        injectedKey = key
+        self.loadKey = loadKey
     }
-    private func key(create: Bool) throws -> SymmetricKey {
-        if let injectedKey { return injectedKey }
+
+    convenience init(location: URL, key: SymmetricKey) {
+        self.init(location: location) { _ in key }
+    }
+
+    private static func keychainKey(create: Bool) throws -> SymmetricKey {
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword, kSecAttrService: Self.service,
             kSecAttrAccount: "profiles-v1",
@@ -119,16 +127,21 @@ struct Vault {
     func read() throws -> Preferences {
         guard FileManager.default.fileExists(atPath: location.path) else { return Preferences() }
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: location))
-        let data = try AES.GCM.open(box, using: key(create: false))
-        return try JSONDecoder().decode(Preferences.self, from: data)
+        let key = try sessionKey ?? loadKey(false)
+        let data = try AES.GCM.open(box, using: key)
+        let preferences = try JSONDecoder().decode(Preferences.self, from: data)
+        sessionKey = key
+        return preferences
     }
 
     func write(_ preferences: Preferences) throws {
         let json = try JSONEncoder().encode(preferences)
-        let existing = FileManager.default.fileExists(atPath: location.path)
-        guard let sealed = try AES.GCM.seal(json, using: key(create: !existing)).combined else {
+        // An empty installation doesn't need a key until its first save.
+        let key = try sessionKey ?? loadKey(!FileManager.default.fileExists(atPath: location.path))
+        guard let sealed = try AES.GCM.seal(json, using: key).combined else {
             throw Problem("Unable to encrypt the profile.")
         }
+        sessionKey = key
         try FileManager.default.createDirectory(
             at: location.deletingLastPathComponent(),
             withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
