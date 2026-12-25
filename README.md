@@ -2,7 +2,9 @@
 
 Shax is a native SwiftUI proxy client for Apple silicon Macs running macOS 26 or later. Bring your own server or subscription. Shax starts disconnected and keeps running in the menu bar when you close its window.
 
-[Website](https://shax.goodbran.com/) · [Setup guide](https://shax.goodbran.com/support/) · [Privacy](https://shax.goodbran.com/privacy/) · [Releases](https://github.com/GoodBran/shax/releases)
+**[Download Shax 0.3.0 for Mac](https://github.com/GoodBran/shax/releases/download/v0.3.0/Shax-0.3.0-macOS-arm64.zip)** · [Website](https://shax.goodbran.com/) · [Setup guide](https://shax.goodbran.com/support/) · [Privacy](https://shax.goodbran.com/privacy/) · [Releases](https://github.com/GoodBran/shax/releases)
+
+Unzip the download and drag Shax to Applications. The app is signed with Developer ID and notarized by Apple. It includes Mihomo.
 
 ![The Shax connection window with sample traffic and servers](site/public/images/connection.webp)
 

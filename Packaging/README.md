@@ -11,6 +11,8 @@ Use this workflow for distribution outside the Mac App Store. The separate `asse
 
 ## Engine and helper
 
+The companion archive includes the build source, scripts and license for the pinned Mihomo revision. `source-archive.py` checks the upstream checksum and omits example configuration and test files that contain sample keys. [Third-party notices](THIRD-PARTY.txt) link to the complete upstream revision.
+
 Distribution builds use the official Mihomo release pinned in `engine.sh`. The public app has no fallback to a machine's custom engine. The helper is copied to a fresh private directory and checked against the current file digest and the parent app's signing team and identifier requirement before privileged execution. The helper separately verifies the engine identifier and team before starting a TUN bridge. Local builds retain their original helper digest and Clash Verge signature checks.
 
 The app's layered icon lives in `Shax.icon`. The SwiftPM fallback in `Sources/Shax/Artwork` is compiled from it. The menu bar drawing is in `Sources/Shax/MenuIcon.swift`.

@@ -26,8 +26,15 @@ version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.pli
 folder="$PWD/dist/release-$version"
 mkdir -p "$folder"
 zip="Shax-$version-macOS-arm64.zip"
-ditto -c -k --keepParent --sequesterRsrc "$app" "$folder/$zip"
-cp "$base/vendor/mihomo-source.tar.gz" "$folder/"
+# The ticket is Contents/CodeResources. Drop local filesystem provenance.
+ditto -c -k --keepParent --norsrc --noextattr "$app" "$folder/$zip"
+mkdir -p "$stage/verification"
+ditto -x -k "$folder/$zip" "$stage/verification"
+unpacked="$stage/verification/Shax.app"
+codesign --verify --strict --deep "$unpacked"
+xcrun stapler validate "$unpacked"
+spctl --assess --type execute --verbose=2 "$unpacked"
+python3 Packaging/source-archive.py "$base/vendor/mihomo-source.tar.gz" "$folder/mihomo-source.tar.gz"
 cp "$base/vendor/Mihomo-LICENSE.txt" "$folder/"
 (
   cd "$folder"

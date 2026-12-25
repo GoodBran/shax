@@ -16,9 +16,9 @@ const variables = {
   action,
   platform: release ? 'macOS 26+ · Apple silicon · <a href="/support/">v' + release.version + '</a>'
                     : 'macOS 26+ · Apple silicon · <a href="/support/">Build with Xcode</a>',
-  availability: release ? 'Download the signed ZIP, open it and move Shax into Applications.'
+  availability: release ? 'The app is signed with Developer ID and notarized by Apple. Unzip the download and drag Shax to Applications.'
                         : 'The source is available now. The ready-to-run Mac download is pending Apple notarization.',
-  install: release ? '<a href="' + url + '">Download Shax ' + release.version + '</a>, unzip the file and drag Shax to Applications. Open the app from there. The download includes Mihomo.'
+  install: release ? '<a href="' + url + '">Download Shax ' + release.version + '</a>, unzip the file and drag Shax to Applications. Open the app from there. Shax is signed with Developer ID, notarized by Apple and includes Mihomo.'
                    : 'The Mac download is pending Apple notarization. Developers can <a href="' + url + '">download the source</a> and follow the <a href="' + repo + '#build-from-source">build instructions</a> with Xcode 26 and Mihomo.',
   checksum: release ? '<details><summary>Verify the ZIP</summary><p>Compare the output of <code>shasum -a 256</code> on the downloaded ZIP with this SHA-256 digest.</p><p><code>' + release.sha256 + '</code></p></details>' : '',
 }
