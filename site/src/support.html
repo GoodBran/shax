@@ -1,0 +1,25 @@
+<h1>Set up Shax</h1>
+<p>Use an Apple silicon Mac with macOS 26 or later. You’ll need your own subscription or server. Shax doesn’t provide one.</p>
+<h2>Install</h2>
+<p>{{install}}</p>
+{{checksum}}
+<h2>Your first connection</h2>
+<ol>
+  <li>Choose <strong>Add Link</strong> for an HTTPS subscription or a single server link. Choose <strong>Import File</strong> for a local Clash YAML, Base64 or text profile up to 8 MB.</li>
+  <li>Pick a server in <strong>Servers</strong>. Optional latency tests contact <code>www.gstatic.com</code> through each server.</li>
+  <li>Open <strong>Connection</strong> and click <strong>Connect</strong>. In Local Proxy, copy the HTTP &amp; SOCKS5 address to the apps you want to use with Shax. A running local proxy doesn’t verify the remote server.</li>
+</ol>
+<p>To change the port, routing rules or proxy mode, disconnect first. Closing the window keeps Shax in the menu bar. Use its menu to quit.</p>
+<h2>System Proxy and TUN</h2>
+<p>Disconnect other proxies and VPNs first. These modes request administrator approval for temporary network changes. System Proxy sets HTTP, HTTPS and SOCKS proxies on the current network service. Experimental TUN uses a virtual interface and changes DNS.</p>
+<h2 id="gateway">Gateway setup and recovery</h2>
+<p>Gateway is experimental and IPv4 only. Use it on a trusted private network. An IP address alone can’t identify a device, and IPv6 or encrypted DNS can bypass the Mac.</p>
+<ol>
+  <li>Save the original network settings on the test device. Reserve both its IPv4 address and the Mac’s address on the router. Keep the Mac awake.</li>
+  <li>Disconnect Shax. In <strong>Gateway</strong>, refresh the address, add the device using its own address and enable sharing. Review the allowed addresses and approve the network changes.</li>
+  <li>Once sharing is active, copy the Mac’s <strong>Router &amp; DNS</strong> address into both fields on the test device. Keep that device’s IP and subnet mask.</li>
+  <li>Restore the device’s original router and DNS settings before stopping sharing.</li>
+</ol>
+<p>If your Mac loses connectivity after an interrupted session, check System Settings → Network → your service → Details. Restore your saved proxy and DNS settings. Remove only stale Shax entries.</p>
+<h2>Report a problem</h2>
+<p><a href="https://github.com/GoodBran/shax/issues/new">Open a GitHub issue</a> with your macOS version, selected mode and steps to reproduce. Issues are public. Keep subscription links, IP addresses, logs and credentials private.</p>

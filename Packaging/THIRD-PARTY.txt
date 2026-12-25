@@ -1,0 +1,11 @@
+Shax for macOS
+
+Mihomo v1.19.36 for Darwin arm64
+Copyright the Mihomo contributors. Distributed under the GNU General Public License, version 3.
+See Mihomo-LICENSE.txt for the full terms and warranty disclaimer.
+
+Shax runs the upstream executable in a separate process. Its code signature is replaced for macOS distribution.
+The matching source and upstream build scripts are available as mihomo-source.tar.gz alongside the Shax release at
+https://github.com/GoodBran/shax/releases/tag/v0.3.0
+and at https://github.com/MetaCubeX/mihomo/tree/d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
+The upstream archive is mihomo-darwin-arm64-v1.19.36.gz. See Packaging/engine.sh for its digest.

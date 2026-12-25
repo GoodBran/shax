@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="text-scale" content="scale">
+  <title>Shax for Mac · A native proxy client</title>
+  <meta name="description" content="Bring your own subscription to Shax. Switch servers, route individual domains and see live traffic in a native Mac app.">
+  <link rel="canonical" href="https://shax.goodbran.com/">
+  <meta property="og:title" content="Shax for Mac">
+  <meta property="og:description" content="A simpler proxy for Mac. Bring your subscription, choose a server and set your own routing rules.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://shax.goodbran.com/">
+  <meta property="og:image" content="https://shax.goodbran.com/images/share.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#f7fbff">
+  <link rel="icon" href="/images/icon.png">
+  <link rel="apple-touch-icon" href="/images/icon.png">
+  <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/tour.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Shax home"><img src="/images/shax.webp" alt="" width="52" height="52">Shax</a>
+    <nav aria-label="Main">
+      <a href="#tour">App tour</a>
+      <a href="#modes">Modes</a>
+      <a href="#questions">Questions</a>
+      <a href="/support/">Support</a>
+    </nav>
+    <a class="github" href="https://github.com/GoodBran/shax">GitHub <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
+<main id="main">
+  <section class="hero">
+    <div class="wrap intro">
+      <div class="copy">
+        <h1>A simpler<br>proxy for Mac.</h1>
+        <p>Bring your own subscription. Switch servers, set rules for individual sites and see your traffic in real time.</p>
+        {{action}}
+        <p class="requirements">{{platform}}</p>
+      </div>
+      <figure id="tour">
+        <div class="window">
+          <img id="screen" src="/images/connection.webp" width="1560" height="1160" alt="Shax showing a connected server and a live traffic graph" fetchpriority="high">
+        </div>
+        <figcaption>
+          <div class="views" role="group" aria-label="Preview a Shax window" hidden>
+            <button type="button" data-shot="connection" aria-pressed="true">Connection</button>
+            <button type="button" data-shot="servers" aria-pressed="false">Servers</button>
+            <button type="button" data-shot="rules" aria-pressed="false">Rules</button>
+            <button type="button" data-shot="gateway" aria-pressed="false">Gateway</button>
+            <button type="button" data-shot="dark" aria-pressed="false" aria-label="Dark mode preview">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 14.4A9.4 9.4 0 0 1 9.6 3.3a9 9 0 1 0 11.1 11.1Z"/></svg>
+            </button>
+          </div>
+          <span class="sr" role="status" id="description"></span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="wrap section modes" id="modes" aria-labelledby="modes-title">
+    <div>
+      <h2 id="modes-title">Choose what <br>goes through Shax.</h2>
+      <div class="mode-list">
+        <details name="mode" open data-mode="local">
+          <summary>Local Proxy</summary>
+          <p>Copy one address into the apps you choose. Other apps keep using their usual connection.</p>
+        </details>
+        <details name="mode" data-mode="system">
+          <summary>System Proxy</summary>
+          <p>Use Shax in apps that follow your Mac’s HTTP, HTTPS and SOCKS proxy settings. Requires administrator approval.</p>
+        </details>
+        <details name="mode" data-mode="tun">
+          <summary>TUN</summary>
+          <p>Route traffic through a virtual network interface, including apps that ignore system proxy settings. Experimental. Requires administrator approval.</p>
+        </details>
+      </div>
+    </div>
+    <div class="diagram" aria-hidden="true" data-route="local">
+      <svg viewBox="0 0 600 410" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="line" gradientUnits="userSpaceOnUse" x1="102" x2="501" y1="0" y2="0"><stop stop-color="#087afa"/><stop offset="1" stop-color="#00b5e1"/></linearGradient>
+          <g id="base"><rect x="-40" y="-40" width="80" height="80" rx="23" fill="white" stroke="#fff"/></g>
+        </defs>
+        <g fill="none" stroke="#92accc" stroke-linecap="round" stroke-width="3" stroke-dasharray="3 9">
+          <path d="M102 92C244 92 176 205 291 205" class="second"/>
+          <path d="M102 205H501" class="first"/>
+          <path d="M102 318C244 318 176 205 291 205" class="third"/>
+        </g>
+        <g class="tiles">
+          <use href="#base" x="102" y="92"/><use href="#base" x="102" y="205"/><use href="#base" x="102" y="318"/><use href="#base" x="501" y="205"/>
+        </g>
+        <g stroke="#1769d3" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <rect x="81" y="76" width="42" height="32" rx="6"/><path d="m83 80 19 15 19-15"/>
+          <circle cx="102" cy="205" r="21"/><path d="m112 195-6 14-14 6 6-14Z"/>
+          <path d="M88 300h28q6 0 6 6v18q0 6-6 6h-15l-11 8v-8h-2q-6 0-6-6v-18q0-6 6-6Z"/>
+          <path d="M94 315h.1m7.9 0h.1m7.9 0h.1" stroke-width="5"/>
+          <rect x="480" y="186" width="42" height="16" rx="5"/>
+          <rect x="480" y="208" width="42" height="16" rx="5"/><path d="M489 194h.1M489 216h.1M499 194h13M499 216h13"/>
+        </g>
+      </svg>
+      <img src="/images/shax.webp" width="150" height="150" alt="" loading="lazy">
+    </div>
+  </section>
+
+  <section class="wrap section questions" id="questions" aria-labelledby="faq">
+    <div><h2 id="faq">Before you <br>connect.</h2><a href="/support/">Read the setup guide <span aria-hidden="true">→</span></a></div>
+    <div class="faq">
+      <details><summary>Do I need a subscription?</summary><p>You need access to a proxy server. Use an HTTPS subscription, a server link or a local profile. Shax doesn’t sell or supply servers.</p></details>
+      <details><summary>Which Macs can run Shax?</summary><p>Shax runs on Apple silicon Macs with macOS Tahoe 26 or later. {{availability}}</p></details>
+      <details><summary>Which protocols work?</summary><p>Shax uses Mihomo for Trojan, Shadowsocks, ShadowsocksR, VMess, VLESS and more. Importing a profile brings in its servers and leaves your own Shax rules in place.</p></details>
+      <details><summary>Can other devices use my Mac?</summary><p>Experimental Gateway mode lets approved IPv4 addresses on a trusted network use your Mac as their router and DNS server. <a href="/support/#gateway">Read the setup and recovery steps</a> first.</p></details>
+      <details><summary>Where do my profiles go?</summary><p>Saved profiles are encrypted on your Mac with a key in Keychain. Shax contacts your provider for updates. Optional latency checks use Google’s connectivity endpoint through each server. <a href="/privacy/">Privacy details</a></p></details>
+    </div>
+  </section>
+</main>
+<footer><div class="wrap">
+  <div class="last"><h2>Shax for Mac.</h2>{{action}}</div>
+  <div class="foot"><span>© 2026 GoodBran</span><a href="/privacy/">Privacy</a><a href="/support/">Support</a><a href="https://github.com/GoodBran/shax">GitHub ↗</a></div>
+</div></footer>
+</body>
+</html>

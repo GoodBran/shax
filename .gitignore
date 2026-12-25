@@ -1,0 +1,47 @@
+# Swift and local app exports
+.build/
+.swiftpm/
+dist/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+*.xcarchive/
+*.xcdistributionlogs/
+*.dSYM/
+*.app/
+*.dmg
+*.zip
+*.log
+*.tmp
+
+# Private build, provisioning, provider and runtime material
+.env
+.env.*
+.dev.vars*
+*.p8
+*.p12
+*.pfx
+*.key
+*.pem
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain*
+*.sealed
+*.sock
+*.yaml
+*.yml
+profiles/
+secrets/
+*.tfstate*
+
+# Site development and deployment state
+node_modules/
+.cloudflare/
+.wrangler/
+.devcontainer/
+site/shots/
+
+# Keep the working design archive local. Public product images live in site/public.
+Design/
