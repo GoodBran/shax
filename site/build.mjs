@@ -30,7 +30,7 @@ mkdirSync('dist')
 const both = name => [name + '.webp', name + '-dark.webp']
 const places = ['jp', 'sg', 'hk', 'us', 'gb', 'de']
 const files = ['_headers', 'style.css', 'site.js', 'fonts/figtree.woff2', 'fonts/OFL.txt', 'film/span.mp4', 'film/poster.webp',
-  ...['icon.png', 'share.png', ...['connection', 'rules', 'panel', 'panel-off', 'panel-lost', ...places.map(p => 'map-' + p)].flatMap(both)].map(image => 'images/' + image)]
+  ...['icon.png', 'share.png', 'feedtv.svg', 'feedtv-dark.svg', ...['connection', 'rules', 'panel', 'panel-off', 'panel-lost', ...places.map(p => 'map-' + p)].flatMap(both)].map(image => 'images/' + image)]
 for (const path of files) cpSync('public/' + path, 'dist/' + path)
 // The flags come straight from the app.
 for (const place of places) cpSync(`../Sources/Shax/Artwork/Flags/${place.toUpperCase()}.svg`, `dist/images/flags/${place.toUpperCase()}.svg`)

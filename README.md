@@ -10,7 +10,7 @@ One signed, notarized app for **Apple silicon and Intel** Macs running **macOS 2
 
 ## Get started
 
-1. Unzip Span and move it to Applications. If you’re upgrading from Shax, disconnect and quit Shax first. Span keeps your saved profiles and mode.
+1. Unzip Span and move it to Applications. If you’re updating, disconnect and quit Span first. Your profiles and settings stay.
 2. Choose **Add Link** or **Import File**. Review your subscription, then choose a location and server.
 3. Click **Connect**. TUN, System Proxy, and Gateway require the [Network Helper](https://span.goodbran.com/support/#helper). For individual apps without administrator approval, use Local Proxy.
 
