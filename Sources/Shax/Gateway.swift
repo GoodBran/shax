@@ -154,7 +154,7 @@ struct GatewayView: View {
                 } else {
                     Action(
                         name: "Review Access", kind: .primary,
-                        enabled: !offline && model.gatewayAccess != .off && model.canToggleConnection
+                        enabled: !offline && !model.busy && model.gatewayAccess != .off && model.canToggleConnection
                     ) {
                         model.readNetwork()
                         if model.gatewayAccess != .off { model.gatewayStep = .review }
@@ -193,7 +193,7 @@ struct GatewayView: View {
                 Detail(
                     name: "Location",
                     value:
-                        "\(Regions.flag(model.regionCode))  \(Regions.name(model.regionCode))  ·  \(model.serverLine)",
+                        "\(Regions.name(model.regionCode))  ·  \(model.serverLine)",
                     symbol: "map", height: 46)
                 Line()
                 Detail(name: "Network", value: network, symbol: "network", height: 46)
@@ -235,7 +235,8 @@ struct GatewayView: View {
                 Action(name: "Cancel") { model.page = .connection }
                 Action(
                     name: model.operation ?? "Start Sharing", kind: .primary,
-                    enabled: model.canToggleConnection && !model.connected && model.gatewayAccess != .off && !offline
+                    enabled: model.canToggleConnection && !model.busy && !model.connected
+                        && model.gatewayAccess != .off && !offline
                 ) {
                     model.setConnected(true, share: true)
                 }
@@ -248,7 +249,7 @@ struct GatewayView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        StatusLight(on: true)
+                        MergeMark(state: .connected, size: 30)
                         Text("Sharing via \(Regions.name(model.regionCode))").font(.system(size: 26, weight: .semibold))
                             .tracking(-0.55).lineLimit(1).minimumScaleFactor(0.75)
                     }

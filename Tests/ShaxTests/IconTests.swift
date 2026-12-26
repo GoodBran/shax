@@ -3,12 +3,13 @@ import Testing
 
 @testable import Shax
 
+/// The menu bar has one color, so every state needs its own silhouette.
 @Test(arguments: [1, 2]) @MainActor
-func menuIconHasAVisibleBreakOnlyWhenDisconnected(scale: Int) throws {
+func menuIconTellsEveryStateApartByShape(scale: Int) throws {
     let side = 18 * scale
     let bounds = NSRect(x: 0, y: 0, width: 18, height: 18)
-    for connected in [false, true] {
-        let icon = ShaxMenuIcon.image(connected: connected)
+    for state in [LinkState.disconnected, .connecting, .connected, .lost] {
+        let icon = ShaxMenuIcon.image(for: state)
         #expect(icon.size == bounds.size)
         #expect(icon.isTemplate)
 
@@ -28,16 +29,28 @@ func menuIconHasAVisibleBreakOnlyWhenDisconnected(scale: Int) throws {
         func alpha(_ x: Int, _ y: Int) -> CGFloat {
             bitmap.colorAt(x: x, y: y)?.alphaComponent ?? -1
         }
-        // The arch feet remain visible while the center and sun appear together.
-        #expect(alpha(2 * scale, 10 * scale) > 0.85)
-        #expect(alpha(side - 2 * scale - 1, 10 * scale) > 0.85)
-        for y in [5, 11] {
-            let center = alpha(side / 2, y * scale)
-            #expect(connected ? center > 0.95 : center < 0.1)
-        }
+        let center = side / 2
+        // The near drop is always solid. Only a connection joins it to the far one.
+        #expect(alpha(4 * scale, center) > 0.95)
+        #expect(state == .connected ? alpha(center, center) > 0.95 : alpha(center, center) < 0.1)
+        // The far drop goes hollow when the connection is lost.
+        let far = alpha(14 * scale, center)
+        #expect(state == .lost ? far < 0.2 : far > 0.95)
         #expect(
             (0..<side).allSatisfy { i in
                 alpha(i, 0) == 0 && alpha(i, side - 1) == 0 && alpha(0, i) == 0 && alpha(side - 1, i) == 0
             })
+    }
+}
+
+@Test func mergeOutlineStaysSmoothThroughTheWholeAnimation() {
+    var width: CGFloat = 0
+    for step in -5...115 {
+        let box = MergeOutline.path(progress: CGFloat(step) / 100).boundingBoxOfPath
+        // No flips, spikes or jumps while the drops move, including past either end.
+        #expect(abs(box.midX - 9) < 0.01 && abs(box.midY - 9) < 0.01)
+        #expect(box.width > 15.9 && box.width < 16.1 && box.height < 8)
+        if width > 0 { #expect(abs(box.width - width) < 0.05) }
+        width = box.width
     }
 }

@@ -24,7 +24,7 @@ done
 for binary in MacOS/Span Helpers/ShaxGuard; do
     lipo -create "$build-arm64/release/${binary##*/}" "$build-x86_64/release/${binary##*/}" -output "$contents/$binary"
 done
-cp Sources/Shax/Artwork/{Span.icns,World.geojson} Packaging/THIRD-PARTY.txt "$base/vendor/Mihomo-LICENSE.txt" "$contents/Resources/"
+cp -R Sources/Shax/Artwork/{Span.icns,Assets.car,World.geojson,Coasts.geojson,Flags} Packaging/THIRD-PARTY.txt "$base/vendor/Mihomo-LICENSE.txt" "$contents/Resources/"
 cp Packaging/Info.plist "$contents/"
 cp "$base/vendor/mihomo" "$contents/Helpers/"
 strip -S -x "$contents/MacOS/Span" "$contents/Helpers/ShaxGuard"

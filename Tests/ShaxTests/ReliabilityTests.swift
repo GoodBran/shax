@@ -86,6 +86,50 @@ struct ReliabilityTests {
         #expect(model.empty && !model.busy && model.page == .connection)
     }
 
+    /// Drive the real engine over loopback. No system network settings change.
+    @Test @MainActor func realConnectionsCanBeCancelledLostAndRestored() async throws {
+        var prefs = Preferences()
+        prefs.feeds = [
+            Subscription(name: "Local", payload: Data("trojan://example@127.0.0.1:28443?sni=example.org#One".utf8))
+        ]
+        let model = AppModel()
+        defer { model.shutdown() }
+        func settle() async throws {
+            for _ in 0..<200 where model.busy { try await Task.sleep(for: .milliseconds(25)) }
+        }
+        prefs.feeds = [try await model.prepare(prefs.feeds[0])]
+        prefs.preferredID = prefs.servers.first?.id
+        prefs.mode = .local
+        prefs.port = try freePort()
+        model.prefs = prefs
+        var notices = 0
+        model.notifyLoss = { _ in notices += 1 }
+
+        model.toggleConnection()
+        while model.core == nil { await Task.yield() }
+        let engine = try #require(model.core)
+        #expect(model.linkState == .connecting)
+        model.toggleConnection()
+        try await settle()
+        #expect(model.linkState == .disconnected && model.problem == nil && model.core == nil)
+        #expect(!engine.lifetime.process.isRunning && !Loopback.socksHandshake(prefs.port))
+        #expect(!FileManager.default.fileExists(atPath: engine.lifetime.directory.path))
+
+        model.toggleConnection()
+        try await settle()
+        try #require(model.linkState == .connected, "\(model.problem ?? "no status")")
+        model.core?.lifetime.end()
+        for _ in 0..<200 where model.loss == nil { try await Task.sleep(for: .milliseconds(25)) }
+        try await settle()
+        #expect(model.linkState == .lost && !model.connected && notices == 1 && model.problem == nil)
+        model.toggleConnection()
+        try await settle()
+        #expect(model.linkState == .connected && model.loss == nil && Loopback.socksHandshake(prefs.port))
+        model.toggleConnection()
+        try await settle()
+        #expect(model.linkState == .disconnected && notices == 1)
+    }
+
     @Test func latencyTestDoesNotBlockLiveTraffic() async throws {
         let slow = try FixtureServer(marker: "204", delay: 1.5)
         defer { slow.stop() }

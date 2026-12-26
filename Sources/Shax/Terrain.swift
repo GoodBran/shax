@@ -20,18 +20,27 @@ private struct Piece {
 }
 
 @MainActor final class Atlas {
-    static let shared = Atlas(url: Bundle.shaxArtwork.url(forResource: "World", withExtension: "geojson"))
+    static let shared = Atlas(
+        url: Bundle.shaxArtwork.url(forResource: "World", withExtension: "geojson"),
+        coasts: Bundle.shaxArtwork.url(forResource: "Coasts", withExtension: "geojson"))
     private var cache: [String: (Path, Path, Path)] = [:]
     private let pieces: [Piece]
-    init(url: URL?) {
+    /// Detailed surroundings of places the world map reduces to a few points. See Packaging/coasts.py.
+    private let coasts: [String: [Piece]]
+
+    var detailedPlaces: Set<String> { Set(coasts.keys) }
+
+    init(url: URL?, coasts: URL? = nil) {
+        pieces = Self.load(url).map(\.piece)
+        self.coasts = Dictionary(grouping: Self.load(coasts), by: \.place).mapValues { $0.map(\.piece) }
+    }
+
+    private static func load(_ url: URL?) -> [(place: String, piece: Piece)] {
         guard let url, let data = try? Data(contentsOf: url),
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let features = json["features"] as? [[String: Any]]
-        else {
-            pieces = []
-            return
-        }
-        pieces = features.compactMap { f in
+        else { return [] }
+        return features.compactMap { f in
             guard let data = f["properties"] as? [String: Any], let shape = f["geometry"] as? [String: Any],
                 let code = data["ISO_A2_EH"] as? String,
                 let x = data["LABEL_X"] as? Double, let y = data["LABEL_Y"] as? Double,
@@ -48,7 +57,7 @@ private struct Piece {
             let rings = polys.flatMap { $0 }.map { ring in
                 Ring(ring.compactMap { xy in xy.count >= 2 ? CGPoint(x: xy[0], y: xy[1]) : nil })
             }
-            return Piece(code: code, center: CGPoint(x: x, y: y), rings: rings)
+            return (data["PLACE"] as? String ?? "", Piece(code: code, center: CGPoint(x: x, y: y), rings: rings))
         }
     }
 
@@ -71,6 +80,7 @@ private struct Piece {
     func paths(_ code: String, _ size: CGSize, _ hero: Bool) -> (Path, Path, Path) {
         let token = "\(code)-\(size.width)-\(size.height)-\(hero)"
         if let result = cache[token] { return result }
+        let pieces = coasts[code] ?? pieces
         let region = pieces.filter { $0.code == code }
         guard let c = region.first?.center else { return (Path(), Path(), Path()) }
         let k = cos(c.y * .pi / 180)

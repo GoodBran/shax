@@ -156,6 +156,8 @@ struct Preferences: Codable, Sendable {
     var preferredID: String?
     // Older sealed profiles have no history. Keep provider-specific IDs in this same store.
     private(set) var recentServerIDs: [String]?
+    // Where each choice sits on screen, so picking one moves the highlight and not the list.
+    private(set) var homeOrder: [String]?
     var regionOverrides: [String: String]?
     var favorites: Set<String>?
     var mode: Mode = .tun
@@ -176,32 +178,45 @@ struct Preferences: Codable, Sendable {
         return all.first { $0.id == id } ?? all.first
     }
 
-    /// Keep the current endpoint first in Quick Controls.
-    func quickServers(current: String?) -> [Server] {
+    /// The latest server in each of three other locations. The current one shows elsewhere.
+    ///
+    /// A choice swaps places with the current location and the rest stay put. A location that isn't
+    /// listed yet takes the place of the least recently used.
+    func otherServers(current: Server?) -> [Server] {
         let all = servers
-        var result = [Server]()
-        for id in [current].compactMap({ $0 }) + (recentServerIDs ?? []) {
-            if let match = all.first(where: { $0.id == id }), !result.contains(match) {
-                result.append(match)
-            }
-            if result.count == 3 { return result }
+        func find(_ ids: [String]?) -> [Server] {
+            (ids ?? []).compactMap { id in all.first { $0.id == id } }
         }
-        for server in all where !result.contains(server) {
-            result.append(server)
-            if result.count == 3 { break }
+        let placed = find(homeOrder)
+        var waiting = [Server]()
+        var seen = Set([current].compactMap { $0.map(region) })
+        for server in find(recentServerIDs) + placed + all {
+            if seen.insert(region(for: server)).inserted { waiting.append(server) }
+            if waiting.count == 3 { break }
         }
-        return result
+        var places = placed.map { old -> Server? in
+            guard let match = waiting.firstIndex(where: { region(for: $0) == region(for: old) }) else { return nil }
+            return waiting.remove(at: match)
+        }
+        for index in places.indices where places[index] == nil && !waiting.isEmpty {
+            places[index] = waiting.removeFirst()
+        }
+        return places.compactMap { $0 } + waiting
     }
 
     mutating func rememberServer(_ id: String) {
-        guard servers.contains(where: { $0.id == id }) else { return }
+        guard let server = servers.first(where: { $0.id == id }) else { return }
+        // Start from what is on screen now, before this choice changes it.
+        homeOrder = otherServers(current: selected).map(\.id)
         recentServerIDs = [id] + (recentServerIDs ?? []).filter { $0 != id }.prefix(2)
+        homeOrder = otherServers(current: server).map(\.id)
     }
 
     mutating func pruneServerHistory() {
         let available = Set(servers.map(\.id))
         regionOverrides = regionOverrides?.filter { available.contains($0.key) }
         recentServerIDs?.removeAll { !available.contains($0) }
+        homeOrder?.removeAll { !available.contains($0) }
     }
     var orderedRules: [Rule] {
         policy == .all ? [] : rules.sorted { $0.domain.count > $1.domain.count }

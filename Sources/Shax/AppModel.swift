@@ -60,12 +60,18 @@ final class AppModel {
     var locked: Bool { busy || connected }
     private let installedEngine = EngineLocation.binary != nil
     private(set) var isDemo = false
+    #if DEBUG
+        /// How long the demo app pretends to connect. Tests connect at once.
+        private var demoDelay: Duration?
+    #endif
     var hasEngine: Bool { isDemo || installedEngine }
     private let vault: Vault?
     private var storageReadFailed = false
-    private var core: Core?
+    private(set) var core: Core?
     private var network: NetworkSession?
     private var monitor: Task<Void, Never>?
+    /// The connection attempt in progress. Nil once it finishes or is cancelled.
+    private var attempt: Task<Void, Never>?
     private var maintenance: Task<Void, Never>?
     private var retryAfter = Date.distantPast
 
@@ -79,6 +85,12 @@ final class AppModel {
         }
     }
     private(set) var started: Date?
+    /// A connection that ended by itself. It stays until the person reconnects or dismisses it.
+    private(set) var loss: Loss?
+    struct Loss: Equatable { let reason: String, sharing: Bool }
+    /// Set by the running app. Demo, export and tests never post notifications.
+    @ObservationIgnored var notifyLoss: (String) -> Void = { _ in }
+    @ObservationIgnored var didConnect: () -> Void = {}
     private(set) var sharing = false
     private(set) var link: Link?
     private(set) var rates = [Rates]()
@@ -88,6 +100,12 @@ final class AppModel {
     /// Gateway always runs over TUN and leaves the saved mode alone.
     var mode: Mode { sharing ? .tun : prefs.mode }
     var connected: Bool { started != nil }
+    var connecting: Bool { attempt != nil }
+    var linkState: LinkState {
+        if connecting { return .connecting }
+        if loss != nil { return .lost }
+        return connected ? .connected : .disconnected
+    }
     var selected: Server? {
         if let activeServerID { return servers.first { $0.id == activeServerID } }
         return prefs.selected
@@ -97,15 +115,29 @@ final class AppModel {
         return prefs.feeds.first { id.hasPrefix($0.prefix) }
     }
     var servers: [Server] { prefs.servers }
-    var quickServers: [Server] { prefs.quickServers(current: selected?.id) }
+    var otherServers: [Server] { prefs.otherServers(current: selected) }
     func quickTitle(for server: Server) -> String {
         let name = prefs.feeds.first { server.id.hasPrefix($0.prefix) }?.name
         return [server.city, name, server.transport].compactMap { $0 }.joined(separator: " · ")
     }
     var canToggleConnection: Bool {
-        !busy && panel == nil && (connected || (hasEngine && selected != nil))
+        panel == nil && (connecting || (!busy && (connected || (hasEngine && selected != nil))))
     }
-    var toggleTitle: String { sharing ? "Stop Sharing…" : connected ? "Disconnect" : "Connect" }
+    var toggleTitle: String {
+        if connecting { return "Cancel" }
+        if loss != nil { return "Reconnect" }
+        return sharing ? "Stop Sharing…" : connected ? "Disconnect" : "Connect"
+    }
+    /// Cancel, reconnect, disconnect or connect, matching `toggleTitle`.
+    func toggleConnection() {
+        if connecting {
+            cancelConnecting()
+        } else if let loss {
+            setConnected(true, share: loss.sharing)
+        } else {
+            setConnected(!connected)
+        }
+    }
     var canRefresh: Bool { !isDemo && !locked && hasEngine && prefs.feeds.contains { $0.url != nil } }
     var searchesServers: Bool { page == .servers && !empty }
     var empty: Bool { prefs.feeds.isEmpty }
@@ -163,12 +195,14 @@ final class AppModel {
 
     static func live() -> AppModel {
         #if DEBUG
-            if Bundle.main.bundleIdentifier == "local.shax.demo" { return demo() }
+            if Bundle.main.bundleIdentifier == "local.shax.demo" { return demo(delay: .seconds(2)) }
             if IllustrationExport.isRunning { return AppModel() }
         #endif
         let model = AppModel(vault: Vault())
         model.helperEnabled = NetworkHelper.enabled
         model.restoreLayout(from: .standard)
+        model.didConnect = LossNotice.prepare
+        model.notifyLoss = LossNotice.post
         model.maintenance = Task { [weak model] in
             while !Task.isCancelled, let model {
                 model.checkRefresh()
@@ -185,9 +219,10 @@ final class AppModel {
 
     #if DEBUG
         /// Isolated UI playground. No vault, background refresh, listener or privileged helper.
-        static func demo() -> AppModel {
+        static func demo(delay: Duration? = nil) -> AppModel {
             let model = AppModel(settings: IllustrationExport.exampleProfiles)
             model.isDemo = true
+            model.demoDelay = delay
             model.link = IllustrationExport.exampleNetwork
             model.startDemo(sharing: false, initial: true)
             return model
@@ -210,6 +245,15 @@ final class AppModel {
                     index = (index + 1) % samples.count
                 }
             }
+        }
+
+        func loseDemoConnection() {
+            if isDemo { lose(Problem("This is a simulated interruption.")) }
+        }
+
+        func showExampleLoss(_ reason: String?) {
+            guard IllustrationExport.isRunning else { return }
+            loss = reason.map { Loss(reason: $0, sharing: false) }
         }
 
         func showExampleSession(_ samples: [Rates]) {
@@ -359,8 +403,8 @@ final class AppModel {
 
     private func choose(_ id: String) {
         var update = prefs
-        update.preferredID = id
         update.rememberServer(id)
+        update.preferredID = id
         prefs = update
     }
 
@@ -379,6 +423,15 @@ final class AppModel {
         } else {
             choose(id)
         }
+    }
+
+    /// One click from the home screen: switch servers, or choose one and connect.
+    func connect(to id: String) {
+        guard !busy else { return }
+        // Sharing resumes only if that is what was interrupted, as with Reconnect.
+        let share = loss?.sharing ?? false
+        pick(id)
+        if !connected, canToggleConnection { setConnected(true, share: share) }
     }
 
     func testLatency() {
@@ -406,6 +459,7 @@ final class AppModel {
 
     func setConnected(_ on: Bool, share: Bool = false) {
         guard !busy, on != connected else { return }
+        loss = nil
         if !on {
             operation = "Disconnecting…"
             Task { await disconnect() }
@@ -431,7 +485,19 @@ final class AppModel {
         }
         #if DEBUG
             if isDemo {
-                startDemo(sharing: share)
+                guard let demoDelay else {
+                    startDemo(sharing: share)
+                    return
+                }
+                operation = "Connecting…"
+                attempt = Task {
+                    do {
+                        try await Task.sleep(for: demoDelay)
+                        attempt = nil
+                        operation = nil
+                        startDemo(sharing: share)
+                    } catch { await Task { await disconnect() }.value }
+                }
                 return
             }
         #endif
@@ -443,7 +509,27 @@ final class AppModel {
             }
         }
         operation = "Connecting…"
-        Task { await connect(gateway: access) }
+        attempt = Task { await connect(gateway: access) }
+    }
+
+    func cancelConnecting() {
+        guard let attempt else { return }
+        self.attempt = nil
+        operation = "Disconnecting…"
+        attempt.cancel()
+    }
+
+    func dismissLoss() { loss = nil }
+
+    /// The engine or network session ended without being asked to.
+    func lose(_ error: Error) {
+        guard connected, loss == nil else { return }
+        let reason = Self.message(for: error)
+        loss = Loss(reason: reason, sharing: sharing)
+        // Block other actions right away, before cleanup gets its turn.
+        operation = "Disconnecting…"
+        notifyLoss(reason)
+        Task { await disconnect() }
     }
 
     private func connect(gateway: GatewayAccess) async {
@@ -459,6 +545,7 @@ final class AppModel {
             guard let chosen = prefs.selected else { throw Problem("Select a server.") }
             try await engine.select(chosen.id)
             try await engine.listen(port: prefs.port)
+            try Task.checkCancellation()
             if mode != .local, let link {
                 operation = "Starting network…"
                 let request = NetworkRequest(
@@ -469,12 +556,15 @@ final class AppModel {
                 try await service.start(request)
             }
             let first = try await engine.totals()
+            try Task.checkCancellation()
+            attempt = nil
             started = .now
             sharing = share
             activeServerID = chosen.id
             prefs.rememberServer(chosen.id)
             rates = []
             operation = nil
+            didConnect()
             monitor = Task { [weak self] in
                 var last = first
                 while !Task.isCancelled {
@@ -488,19 +578,20 @@ final class AppModel {
                         last = latest
                     } catch {
                         if Task.isCancelled { return }
-                        self?.report(error)
-                        Task { await self?.disconnect() }
+                        self?.lose(error)
                         return
                     }
                 }
             }
         } catch {
-            report(error)
-            await disconnect()
+            // Cleanup waits for the engine and helper to finish, so it can't inherit a cancelled task.
+            if !Task.isCancelled { report(error) }
+            await Task { await disconnect() }.value
         }
     }
 
     private func disconnect() async {
+        attempt = nil
         operation = "Disconnecting…"
         monitor?.cancel()
         monitor = nil
@@ -516,13 +607,15 @@ final class AppModel {
     }
     func shutdown() {
         maintenance?.cancel()
+        attempt?.cancel()
         monitor?.cancel()
         network?.release()
         core?.lifetime.end()
     }
-    func report(_ error: Error) {
-        problem =
-            (error as? Problem)?.message
+    func report(_ error: Error) { problem = Self.message(for: error) }
+
+    private static func message(for error: Error) -> String {
+        (error as? Problem)?.message
             ?? "Span couldn’t complete this operation. Check the engine and your connection."
     }
 }

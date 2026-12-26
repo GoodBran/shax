@@ -41,7 +41,6 @@ struct PortEditor: View {
 
 struct TrafficPlot: View {
     let rates: [Rates]
-    var compact = false
 
     var body: some View {
         Chart {
@@ -51,7 +50,7 @@ struct TrafficPlot: View {
         .chartXScale(domain: 0...59)
         .chartYScale(domain: 0...max(1024, rates.map { max($0.down, $0.up) }.max() ?? 0))
         .chartXAxis(.hidden).chartYAxis(.hidden)
-        .frame(height: compact ? 23 : 64)
+        .frame(height: 64)
         .accessibilityLabel("Network speeds over the last minute")
     }
 
@@ -60,20 +59,18 @@ struct TrafficPlot: View {
         ForEach(0..<rates.count, id: \.self) { i in
             let x = i + 60 - rates.count
             let y = rates[i][keyPath: key]
-            if !compact {
-                AreaMark(
-                    x: .value("Second", x), yStart: .value("Baseline", 0), yEnd: .value("Bytes/s", y),
-                    series: .value("Direction", title)
-                )
-                .foregroundStyle(
-                    .linearGradient(
-                        colors: [color.opacity(0.20), color.opacity(0.01)],
-                        startPoint: .top, endPoint: .bottom)
-                )
-                .interpolationMethod(.monotone)
-            }
+            AreaMark(
+                x: .value("Second", x), yStart: .value("Baseline", 0), yEnd: .value("Bytes/s", y),
+                series: .value("Direction", title)
+            )
+            .foregroundStyle(
+                .linearGradient(
+                    colors: [color.opacity(0.20), color.opacity(0.01)],
+                    startPoint: .top, endPoint: .bottom)
+            )
+            .interpolationMethod(.monotone)
             LineMark(x: .value("Second", x), y: .value("Bytes/s", y), series: .value("Direction", title))
-                .lineStyle(.init(lineWidth: compact ? 1.3 : 1.7)).foregroundStyle(color).interpolationMethod(.monotone)
+                .lineStyle(.init(lineWidth: 1.7)).foregroundStyle(color).interpolationMethod(.monotone)
         }
     }
 }

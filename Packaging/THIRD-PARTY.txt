@@ -10,6 +10,11 @@ https://github.com/GoodBran/span/releases/tag/v@SHAX_VERSION@
 and at https://github.com/MetaCubeX/mihomo/tree/d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
 The upstream archives are mihomo-darwin-arm64-v1.19.36.gz and mihomo-darwin-amd64-v1-v1.19.36.gz. See Packaging/engine.sh for their digests.
 
-Maps made with Natural Earth. Public domain, 1:50m Admin 0 map units.
+Maps made with Natural Earth. Public domain, 1:50m Admin 0 map units, with 1:10m coastlines for small places.
 https://www.naturalearthdata.com/
 https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_map_units.geojson
+https://github.com/nvkelso/natural-earth-vector/blob/v5.1.2/geojson/ne_10m_admin_0_map_units.geojson
+
+Flags from flag-icons 7.10.0. Copyright (c) 2013 Panayiotis Lipiridis. Distributed under the MIT License.
+See Flags/LICENSE.txt for the full terms.
+https://github.com/lipis/flag-icons

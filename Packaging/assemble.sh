@@ -47,7 +47,9 @@ if [ "$*" != demo ] && [ -x "$engine" ]; then
   codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "JPH3Z7PPBB" and identifier "verge-mihomo"' "$contents/Helpers/verge-mihomo.new"
   mv "$contents/Helpers/verge-mihomo.new" "$contents/Helpers/verge-mihomo"
 fi
-cp Sources/Shax/Artwork/Span.icns Sources/Shax/Artwork/World.geojson "$contents/Resources/"
+cp Sources/Shax/Artwork/Span.icns Sources/Shax/Artwork/Assets.car Sources/Shax/Artwork/World.geojson Sources/Shax/Artwork/Coasts.geojson "$contents/Resources/"
+rm -rf "$contents/Resources/Flags"
+cp -R Sources/Shax/Artwork/Flags "$contents/Resources/"
 codesign --force --sign "$identity" --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 echo "$app"

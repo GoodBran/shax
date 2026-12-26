@@ -66,61 +66,96 @@
                 NSApp.terminate(nil)
                 return
             }
-            let size = NSSize(width: 694, height: 586)
+            let size = NSSize(width: 694, height: 618)
             window.setFrame(NSRect(origin: window.frame.origin, size: size), display: true)
             window.center()
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
-            NSApp.appearance = NSAppearance(named: .aqua)
             do {
                 try await Task.sleep(for: .milliseconds(550))
-                let folder = project.appending(path: "Design/Native")
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try await capture(window, as: "Native/Welcome")
-                model.prefs = exampleProfiles
-                try await capture(window, as: "Native/Ready")
-                model.prefs.mode = .tun
-                for index in [3, 2, 0] { model.prefs.rememberServer(model.servers[index].id) }
-                model.showExampleSession(exampleTraffic)
-                try await capture(window, as: "Native/Connection")
-                NSApp.appearance = NSAppearance(named: .darkAqua)
-                try await capture(window, as: "Native/Dark")
-                NSApp.appearance = NSAppearance(named: .aqua)
-                model.showExampleSession([])
-                model.prefs.mode = .local
-                for page in Page.allCases.dropFirst() {
-                    model.page = page
-                    try await capture(window, as: "Native/" + page.rawValue)
+                for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+                    NSApp.appearance = NSAppearance(named: appearance)
+                    try await screens(model, window, appearance == .aqua ? "" : "Dark")
                 }
-                model.browse("JP")
-                try await capture(window, as: "Native/Servers")
-                model.page = .gateway
-                model.gatewayStep = .devices
-                try await capture(window, as: "Native/Devices")
-                model.allowAllDevices = true
-                model.gatewayStep = .review
-                try await capture(window, as: "Native/Review")
-                model.gatewayStep = .access
             } catch {
                 print("AppModel export failed: \(error)")
             }
             NSApp.terminate(nil)
         }
 
+        private static func screens(_ model: AppModel, _ window: NSWindow, _ suffix: String) async throws {
+            let scheme: ColorScheme = suffix.isEmpty ? .light : .dark
+            model.prefs = Preferences()
+            model.page = .connection
+            try await capture(window, as: "Welcome" + suffix)
+            model.prefs = exampleProfiles
+            model.prefs.mode = .tun
+            for index in [4, 3, 2, 0] { model.prefs.rememberServer(model.servers[index].id) }
+            try await capture(window, as: "Ready" + suffix)
+            try await panel(model, "PanelReady" + suffix, scheme)
+            model.showExampleLoss("The network session stopped.")
+            try await capture(window, as: "Lost" + suffix)
+            try await panel(model, "PanelLost" + suffix, scheme)
+            model.showExampleLoss(nil)
+            model.showExampleSession(exampleTraffic)
+            try await capture(window, as: "Connection" + suffix)
+            try await panel(model, "Panel" + suffix, scheme)
+            model.page = .servers
+            try await capture(window, as: "Locations" + suffix)
+            model.browse("JP")
+            try await capture(window, as: "Servers" + suffix)
+            model.showExampleSession([])
+            model.prefs.mode = .local
+            for page in Page.allCases.dropFirst(2) {
+                model.page = page
+                try await capture(window, as: page.rawValue + suffix)
+            }
+            guard forWebsite else { return }
+            for code in ["JP", "SG", "HK", "US", "GB", "DE"] {
+                let map = MapArea(code: code, w: 1280, h: 720, large: true, fog: false).environment(\.colorScheme, scheme)
+                try render(map, scale: 2, to: siteArt.appending(path: "Map-\(code)\(suffix).png"))
+            }
+        }
+
+        private static let forWebsite = CommandLine.arguments.contains("--website")
+        private static let siteArt = project.appending(path: ".build/site-art")
+
+        /// The menu bar panel, in a window of its own.
+        private static func panel(_ model: AppModel, _ name: String, _ scheme: ColorScheme) async throws {
+            let paint = Paint(scheme)
+            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+            let host = NSHostingView(
+                rootView: QuickControls(model: model, options: MenuBarOptions(), toggle: {}, open: { _ in })
+                    .font(.system(size: 14)).foregroundStyle(paint.strong).background(paint.background, in: shape)
+                    .clipShape(shape))
+            let window = NSWindow(
+                contentRect: NSRect(origin: .init(x: 80, y: 80), size: host.fittingSize), styleMask: .borderless,
+                backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = false
+            window.contentView = host
+            window.orderFront(nil)
+            defer { window.close() }
+            try await capture(window, as: name)
+        }
+
         @discardableResult
         private static func capture(_ window: NSWindow, as name: String) async throws -> CGImage {
             try await Task.sleep(for: .milliseconds(670))
             let image = try await screenshot(of: window.windowNumber)
-            if CommandLine.arguments.contains("--website") {
-                let folder = project.appending(path: ".build/site-art")
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let file = folder.appending(path: URL(filePath: name).lastPathComponent + ".png")
+            if forWebsite {
+                try FileManager.default.createDirectory(at: siteArt, withIntermediateDirectories: true)
+                let file = siteArt.appending(path: name + ".png")
                 guard let bytes = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
                 else { throw CocoaError(.fileWriteUnknown) }
                 try bytes.write(to: file)
                 return image
             }
             let dark = name.hasSuffix("Dark")
+            try FileManager.default.createDirectory(
+                at: project.appending(path: "Design/Native"), withIntermediateDirectories: true)
             let plate = ZStack {
                 Backdrop(dark: dark)
                 Image(decorative: image, scale: 2)
@@ -130,7 +165,7 @@
             }
             .frame(width: CGFloat(image.width) / 2 + 128, height: CGFloat(image.height) / 2 + 112)
             .clipped()
-            try render(plate, scale: 2, to: project.appending(path: "Design/\(name).png"))
+            try render(plate, scale: 2, to: project.appending(path: "Design/Native/\(name).png"))
             print("Exported \(name), active: \(NSApp.isActive)")
             return image
         }

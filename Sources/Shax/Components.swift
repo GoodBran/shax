@@ -140,3 +140,35 @@ extension View {
         }
     }
 }
+
+/// Explains a lost connection, and lets someone who meant to stop leave it that way.
+struct LossControls: View {
+    let model: AppModel
+    let loss: AppModel.Loss
+    var body: some View {
+        HStack(spacing: 2) {
+            InfoButton(title: "Why the connection ended", text: loss.reason)
+            SymbolButton(symbol: "xmark", label: "Dismiss", size: 11, action: model.dismissLoss)
+                .dimsWhenDisabled().disabled(model.busy)
+        }
+    }
+}
+
+private struct ConnectionTint: ViewModifier {
+    let state: LinkState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        let color: Double =
+            switch state {
+            case .connected: 1
+            case .connecting: 0.7
+            case .disconnected, .lost: 0.35
+            }
+        content.saturation(color).animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: color)
+    }
+}
+
+extension View {
+    /// Let the color flow into the map as the connection comes up.
+    func connectionTint(_ state: LinkState) -> some View { modifier(ConnectionTint(state: state)) }
+}

@@ -158,16 +158,4 @@ extension Preferences {
         }
         return order.map { LocationGroup(id: $0, servers: Subscription.fastestFirst(groups[$0] ?? [])) }
     }
-
-    func homeServers(current: Server?) -> [Server] {
-        let all = servers
-        var result = [Server]()
-        var seen = Set<String>()
-        let recent = (recentServerIDs ?? []).compactMap { id in all.first { $0.id == id } }
-        for server in [current].compactMap({ $0 }) + recent + all {
-            if seen.insert(region(for: server)).inserted { result.append(server) }
-            if result.count == 3 { break }
-        }
-        return result
-    }
 }

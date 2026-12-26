@@ -7,6 +7,7 @@ extension Color {
             green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255, opacity: alpha)
     }
     static let ink = Color(0x17191D)
+    static let favorite = Color(0xF79403)
     static let azure = Color(0x0066EA)
 }
 
@@ -17,6 +18,26 @@ struct Tap: ButtonStyle {
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.974 : 1)
             .opacity(configuration.isPressed ? 0.76 : 1)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+/// Keeps its color in the menu bar panel, where the system switch turns gray whenever Span isn't active.
+struct PillSwitch: ToggleStyle {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        let p = Paint(scheme)
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            Capsule().fill(configuration.isOn ? Color(0x0067E9) : p.muted.opacity(0.42)).frame(width: 50, height: 30)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle().fill(.white).shadow(color: .black.opacity(0.18), radius: 1.5, y: 0.5).padding(3)
+                }
+                .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: configuration.isOn)
+        }.buttonStyle(Tap()).opacity(enabled ? 1 : 0.5)
+            .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }
 
@@ -34,41 +55,34 @@ struct SymbolButton: View {
     }
 }
 
-struct StatusLight: View {
-    let on: Bool
-    var body: some View {
-        let color = on ? Color(0x27BE65) : Color(0xA3A8B0)
-        Circle().fill(color).frame(width: 9, height: 9)
-            .background(Circle().fill(color.opacity(0.15)).padding(-3.5))
-            .accessibilityHidden(true)
-    }
-}
-
 struct Paint {
     let dark: Bool
     init(_ scheme: ColorScheme) { dark = scheme == .dark }
     var background: Color { dark ? Color(0x202A38) : Color(0xF8F9FB) }
-    var strong: Color { dark ? .white : Color.ink }
-    var muted: Color { dark ? Color(0xB5C2D2) : Color(0x606B7B) }
+    var strong: Color { dark ? .white : title }
+    var muted: Color { dark ? Color(0xB5C2D2) : Color(0x526781) }
     var accent: Color { dark ? Color(0x67BDFF) : Color(0x0064DE) }
     var paper: Color { dark ? Color(0x303B4A) : .white }
-    var wash: Color { dark ? .white.opacity(0.095) : Color(0x143052, alpha: 0.062) }
+    var wash: Color { dark ? .white.opacity(0.095) : Color(0x143052, alpha: 0.08) }
     var line: Color { dark ? .white.opacity(0.13) : Color(0x182F4A, alpha: 0.115) }
     var title: Color { dark ? Color(0xF3F9FF) : Color(0x102D4F) }
     var subtitle: Color { dark ? Color(0xB8D2EF) : Color(0x435F7D) }
     var glass: Color { dark ? Color(0x0B213D, alpha: 0.86) : .white.opacity(0.91) }
     var red: Color { dark ? Color(0xFF8F87) : Color(0xC72726) }
+    var orange: Color { dark ? Color(0xFFA262) : Color(0xC2570C) }
     var green: Color { dark ? Color(0x60E2BC) : Color(0x038766) }
 }
 
 struct MapArea: View {
     let code: String, w: CGFloat, h: CGFloat
     var large = false
+    /// Fades one side so a title stays readable on top.
+    var fog = true
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let (land, selection, grid) = Atlas.shared.paths(code, CGSize(width: w, height: h), large)
         let dark = scheme == .dark
-        let fog = dark ? Color(0x0C2139) : Color(0xECF6FF)
+        let mist = dark ? Color(0x0C2139) : Color(0xECF6FF)
         let ocean =
             dark
             ? [Color(0x184267), Color(0x0E3256), Color(0x071D36)] : [Color(0xC5E3F5), Color(0x8CD1F1), Color(0x89C0F2)]
@@ -93,15 +107,55 @@ struct MapArea: View {
                 )
                 .offset(x: large ? w * 0.235 : 0)
             }
-            if large {
+            if large && fog {
                 LinearGradient(
                     stops: [
-                        .init(color: fog, location: 0), .init(color: fog.opacity(0.96), location: 0.228),
-                        .init(color: fog.opacity(0.64), location: 0.405), .init(color: fog.opacity(0), location: 0.655),
+                        .init(color: mist, location: 0), .init(color: mist.opacity(0.96), location: 0.228),
+                        .init(color: mist.opacity(0.64), location: 0.405),
+                        .init(color: mist.opacity(0), location: 0.655),
                     ],
                     startPoint: .leading, endPoint: .trailing)
             }
         }.frame(width: w, height: h).clipped().accessibilityHidden(true)
+    }
+}
+
+/// Span's own artwork, so flags look the same on every Mac. A few regions have none and show their letters.
+struct Flag: View {
+    let code: String
+    var size: CGFloat = 18
+    @MainActor private static var images = [String: NSImage?]()
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let p = Paint(scheme)
+        let height = (size * 0.8).rounded()
+        let shape = RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)
+        Group {
+            if let image = Self.image(code) {
+                Image(nsImage: image).resizable().interpolation(.high)
+            } else {
+                p.wash.overlay {
+                    if code == Regions.unknown {
+                        Image(systemName: "globe").font(.system(size: size * 0.6, weight: .medium))
+                    } else {
+                        Text(code).font(.system(size: size * 0.52, weight: .bold))
+                    }
+                }.foregroundStyle(p.muted)
+            }
+        }
+        .frame(width: (height * 4 / 3).rounded(), height: height).clipShape(shape)
+        // Keeps white flags from fading into the background.
+        .overlay(shape.strokeBorder(p.dark ? .white.opacity(0.16) : .black.opacity(0.14), lineWidth: 0.5))
+        .accessibilityHidden(true)
+    }
+
+    static func image(_ code: String) -> NSImage? {
+        if let known = images[code] { return known }
+        let image = Bundle.shaxArtwork.url(forResource: code, withExtension: "svg", subdirectory: "Flags")
+            .flatMap(NSImage.init(contentsOf:))
+        images[code] = image
+        return image
     }
 }
 
@@ -128,6 +182,7 @@ struct Action: View {
     var symbol: String? = nil
     var kind: Kind = .secondary
     var wide: CGFloat? = nil
+    var height: CGFloat = 36
     var enabled = true
     var perform: () -> Void
     @Environment(\.colorScheme) private var scheme
@@ -155,7 +210,7 @@ struct Action: View {
                     .fixedSize()
             }
             .padding(.horizontal, wide == nil && kind != .text ? 17 : 0)
-            .frame(width: wide, height: 36).foregroundStyle(fg).background(bg, in: Capsule())
+            .frame(width: wide, height: height).foregroundStyle(fg).background(bg, in: Capsule())
         }.buttonStyle(Tap()).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
 }

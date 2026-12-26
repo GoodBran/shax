@@ -1,13 +1,22 @@
 import AppKit
 import SwiftUI
+import UserNotifications
 
 @MainActor
-final class ShaxDelegate: NSObject, NSApplicationDelegate {
+final class ShaxDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private var menuBar: MenuBarController?
 
     func installMenuBar(model: AppModel, openWindow: OpenWindowAction) {
         guard menuBar == nil else { return }
         menuBar = MenuBarController(model: model) { openWindow(id: "main") }
+        if Bundle.main.bundleURL.pathExtension == "app" { UNUserNotificationCenter.current().delegate = self }
+    }
+
+    /// Clicking the notice opens the window with Reconnect in reach.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        await menuBar?.showConnection()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
@@ -58,7 +67,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private let openWindow: () -> Void
     private var animation: Task<Void, Never>?
     private var frame = 0
-    private var lastConnection: Bool?
+    private var mark = ShaxMenuIcon.image(for: .disconnected)
+    private var lastState: LinkState?
     private var speed: Rates?
 
     init(model: AppModel, openWindow: @escaping () -> Void) {
@@ -83,9 +93,10 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func update() {
-        let (connected, status, rates) = withObservationTracking {
-            let rates: Rates? = model.connected && options.showSpeeds ? (model.rates.last ?? .zero) : nil
-            return (model.connected, model.menuStatus, rates)
+        let (state, status, action, rates) = withObservationTracking {
+            let state = model.linkState
+            let rates: Rates? = state == .connected && options.showSpeeds ? (model.rates.last ?? .zero) : nil
+            return (state, model.menuStatus, model.toggleTitle, rates)
         } onChange: { [weak self] in
             Task { @MainActor in self?.update() }
         }
@@ -94,30 +105,58 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             label += ", download \(Rates.speed(rates.down)), upload \(Rates.speed(rates.up))"
         }
         item.button?.setAccessibilityLabel(label)
-        item.button?.toolTip = label + "\nOption-click to \(connected ? "disconnect" : "connect") · Right-click for more"
+        item.button?.toolTip = label + "\nOption-click: \(action) · Right-click for more"
         speed = rates
-        let target = connected ? ShaxMenuIcon.steps : 0
-        if lastConnection == nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if state != lastState {
+            let still = lastState == nil || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            lastState = state
             animation?.cancel()
-            draw(target)
-        } else if lastConnection != connected {
-            animation?.cancel()
-            animation = Task { [weak self] in
-                while let self, self.frame != target, !Task.isCancelled {
-                    self.draw(self.frame + (connected ? 1 : -1))
-                    try? await Task.sleep(for: .milliseconds(16))
-                }
-            }
+            if still { draw(state) } else { animate(to: state) }
+        } else if animation == nil {
+            draw(state)
         } else {
-            draw(frame)
+            show(mark)
         }
-        lastConnection = connected
     }
 
-    private func draw(_ value: Int) {
-        frame = value
-        item.button?.image = ShaxMenuIcon.image(frame: frame, rates: speed)
+    /// Move the drops from wherever they are now. While connecting, they keep reaching for each other.
+    private func animate(to state: LinkState) {
+        let reach = ShaxMenuIcon.reach
+        animation = Task { [weak self] in
+            while state == .connecting, !Task.isCancelled {
+                await self?.move(to: reach.upperBound, pace: .milliseconds(80))
+                await self?.move(to: reach.lowerBound, pace: .milliseconds(80))
+            }
+            await self?.move(to: state == .connected ? ShaxMenuIcon.steps : 0, pace: .milliseconds(16))
+            guard !Task.isCancelled else { return }
+            self?.animation = nil
+            self?.draw(state)
+        }
     }
+
+    private func move(to target: Int, pace: Duration) async {
+        while frame != target, !Task.isCancelled {
+            frame += frame < target ? 1 : -1
+            show(ShaxMenuIcon.image(frame: frame))
+            try? await Task.sleep(for: pace)
+        }
+    }
+
+    private func draw(_ state: LinkState) {
+        switch state {
+        case .disconnected, .lost: frame = 0
+        case .connecting: frame = ShaxMenuIcon.reach.upperBound
+        case .connected: frame = ShaxMenuIcon.steps
+        }
+        show(ShaxMenuIcon.image(for: state))
+    }
+
+    private func show(_ image: NSImage) {
+        mark = image
+        item.button?.image = ShaxMenuIcon.image(image, rates: speed)
+    }
+
+    func showConnection() { show(.connection) }
 
     @objc private func clicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
@@ -177,7 +216,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     @objc func toggle() {
         if model.empty || !model.hasEngine || model.panel != nil { show(.connection); return }
         guard model.canToggleConnection, confirmStopIfSharing(quitting: false) else { return }
-        model.setConnected(!model.connected)
+        model.toggleConnection()
         if model.panel == .networkHelper { show(nil) }
     }
 
@@ -193,7 +232,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
 
         if !model.empty {
-            add(model.operation ?? model.toggleTitle, #selector(toggle), enabled: model.canToggleConnection)
+            let title = model.connecting ? "Cancel Connecting" : model.operation ?? model.toggleTitle
+            add(title, #selector(toggle), enabled: model.canToggleConnection)
             add("Locations…", #selector(servers), enabled: model.panel == nil)
             menu.addItem(.separator())
         }

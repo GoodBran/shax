@@ -18,16 +18,26 @@ extension Rates {
 
 @MainActor
 enum ShaxMenuIcon {
-    static let steps = 10
+    static let steps = 20
+    /// The frames the drops move between while connecting.
+    static let reach = Int(MergeOutline.reach.lowerBound * CGFloat(steps))...Int(
+        MergeOutline.reach.upperBound * CGFloat(steps))
     private static let frames = (0...steps).map { makeImage(progress: CGFloat($0) / CGFloat(steps)) }
+    private static let lost = makeImage(progress: 0, hollow: 1.6)
 
-    static func image(connected: Bool) -> NSImage {
-        frames[connected ? steps : 0]
+    static func image(for state: LinkState) -> NSImage {
+        switch state {
+        case .disconnected: frames[0]
+        case .connecting: frames[reach.upperBound]
+        case .connected: frames[steps]
+        case .lost: lost
+        }
     }
 
+    static func image(frame: Int) -> NSImage { frames[frame] }
+
     /// Draw both lines into the template to keep their width fixed and inherit menu bar contrast.
-    static func image(frame: Int, rates: Rates?) -> NSImage {
-        let mark = frames[frame]
+    static func image(_ mark: NSImage, rates: Rates?) -> NSImage {
         guard let rates else { return mark }
         let bitmap = NSImage(size: .init(width: 78, height: 21))
         bitmap.lockFocus()
@@ -43,60 +53,15 @@ enum ShaxMenuIcon {
         return bitmap
     }
 
-    private static func makeImage(progress: CGFloat) -> NSImage {
+    private static func makeImage(progress: CGFloat, hollow: CGFloat = 0) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.setFillColor(CGColor(gray: 0, alpha: 1))
-            context.addPath(outline(progress: progress))
-            context.fillPath()
+            context.addPath(MergeOutline.path(progress: progress, hollow: hollow))
+            context.fillPath(using: .evenOdd)
             return true
         }
         image.isTemplate = true
         return image
-    }
-
-    // The two halves of the bridge meet as the sun appears.
-    private nonisolated static func outline(progress: CGFloat) -> CGPath {
-        let path = CGMutablePath()
-        var transform = CGAffineTransform(a: 0.086, b: 0, c: 0, d: 0.086, tx: 0.4, ty: 0.4)
-        let lift = 1 - progress
-        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y * 1.13 - 0.57) }
-        if progress == 1 {
-            path.move(to: pt(8, 132))
-            path.addLine(to: pt(8, 104))
-            path.addCurve(to: pt(100, 43), control1: pt(33, 95), control2: pt(47, 43))
-            path.addCurve(to: pt(192, 104), control1: pt(153, 43), control2: pt(167, 95))
-            path.addLine(to: pt(192, 132))
-            path.addQuadCurve(to: pt(190, 134), control: pt(192, 134))
-            path.addLine(to: pt(161, 134))
-            path.addQuadCurve(to: pt(155, 128), control: pt(156, 134))
-            path.addCurve(to: pt(100, 73), control1: pt(151, 98), control2: pt(130, 73))
-            path.addCurve(to: pt(45, 128), control1: pt(70, 73), control2: pt(49, 98))
-            path.addQuadCurve(to: pt(39, 134), control: pt(44, 134))
-            path.addLine(to: pt(10, 134))
-            path.addQuadCurve(to: pt(8, 132), control: pt(8, 134))
-            path.closeSubpath()
-        } else {
-            for right in [false, true] {
-                func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                    CGPoint(x: right ? 200 - x : x, y: y * 1.13 - 0.57)
-                }
-                path.move(to: pt(8, 132))
-                path.addLine(to: pt(8, 104))
-                path.addCurve(
-                    to: pt(100 - 23 * lift, 43 + 3.6 * lift), control1: pt(33, 95), control2: pt(47, 43 + 13 * lift))
-                path.addLine(to: pt(100 - 23 * lift, 73 + 5.8 * lift))
-                path.addCurve(to: pt(45, 128), control1: pt(70 - lift * 13, 73 + 17 * lift), control2: pt(49, 98))
-                path.addQuadCurve(to: pt(39, 134), control: pt(44, 134))
-                path.addLine(to: pt(10, 134))
-                path.addQuadCurve(to: pt(8, 132), control: pt(8, 134))
-                path.closeSubpath()
-            }
-        }
-        let radius = 22.5 * progress
-        if radius > 0 {
-            path.addEllipse(in: CGRect(x: 100 - radius, y: 127.12 - radius, width: 2 * radius, height: 2 * radius))
-        }
-        return path.copy(using: &transform) ?? CGMutablePath()
     }
 }

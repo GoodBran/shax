@@ -18,6 +18,8 @@
     <string>Gateway lets devices you allow use this Mac for IPv4 routing and DNS.</string>
     <key>CFBundleIconFile</key>
     <string>Span</string>
+    <key>CFBundleIconName</key>
+    <string>Span</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>LSMinimumSystemVersion</key>

@@ -27,7 +27,7 @@ struct ConnectionDetails: View {
                             .textSelection(.enabled)
                     }.lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    StatusLight(on: model.connected)
+                    MergeMark(state: model.linkState, size: 30)
                     Text(model.menuStatus).fontWeight(.medium).fixedSize()
                 }
                 metrics
@@ -160,7 +160,7 @@ struct RegionPicker: View {
                             done()
                         } label: {
                             HStack {
-                                Text(Regions.flag(code)).font(.system(size: 18))
+                                Flag(code: code)
                                 Text(Regions.name(code)).lineLimit(1)
                                 Spacer()
                                 if code == model.prefs.region(for: server) {

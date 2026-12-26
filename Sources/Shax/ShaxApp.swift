@@ -11,7 +11,7 @@ struct SpanApp: App {
     var body: some Scene {
         Window(Text(model.appName), id: "main") {
             MainView(model: model, searchRequest: searchRequest)
-                .frame(minWidth: 694, minHeight: 586)
+                .frame(minWidth: 694, minHeight: 552)
                 .onAppear { delegate.installMenuBar(model: model, openWindow: openWindow) }
                 .task {
                     #if DEBUG
@@ -69,6 +69,13 @@ struct SpanApp: App {
                 Button("Refresh Subscriptions") { model.refresh(model.prefs.feeds) }
                     .keyboardShortcut("r")
                     .disabled(!model.canRefresh || model.panel != nil)
+                #if DEBUG
+                    if model.isDemo {
+                        Divider()
+                        Button("Simulate a Lost Connection") { model.loseDemoConnection() }
+                            .disabled(model.linkState != .connected)
+                    }
+                #endif
             }
             CommandMenu("Navigate") {
                 Button("Back") { model.back() }.keyboardShortcut("[")
@@ -114,11 +121,13 @@ struct MainView: View {
                 Text("Demo").font(.system(size: 11, weight: .semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .foregroundStyle(p.muted).background(p.glass, in: Capsule())
-                    .padding(.leading, model.page == .connection ? 84 : 123).padding(.top, 17)
+                    .padding(.leading, model.page == .connection || model.page == .servers && !model.empty ? 96 : 134)
+                    .padding(.top, 17)
                     .help("Simulated traffic and servers. Changes reset when you quit.")
             }
         }
         .ignoresSafeArea(.container, edges: .top)
+        .background(RoomyTitleBar())
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if !model.isDemo { model.helperEnabled = NetworkHelper.enabled }
         }
@@ -165,6 +174,23 @@ struct MainView: View {
 
 }
 
+/// An empty toolbar moves the window buttons in from the corner, level with Span's own.
+private struct RoomyTitleBar: NSViewRepresentable {
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, window.toolbar == nil else { return }
+            let toolbar = NSToolbar(identifier: "main")
+            toolbar.allowsUserCustomization = false
+            window.toolbar = toolbar
+            window.toolbarStyle = .unified
+            window.titlebarSeparatorStyle = .none
+        }
+    }
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
+}
+
 struct TitleBar: View {
     let model: AppModel
     let title: String
@@ -179,7 +205,7 @@ struct TitleBar: View {
                 SymbolButton(symbol: "xmark", label: "Return to connection", size: 13, background: p.wash) {
                     model.page = .connection
                 }
-            }.padding(.leading, 85).padding(.trailing, 19)
+            }.padding(.leading, 96).padding(.trailing, 19)
             Text(title).font(.system(size: 15, weight: .semibold))
         }.frame(height: 55)
     }

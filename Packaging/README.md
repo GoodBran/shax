@@ -13,9 +13,15 @@ swift test --arch arm64 --scratch-path .build/span-arm64-suite
 arch -x86_64 "$(xcrun -f swift-test)" --arch x86_64 --scratch-path .build/span-x86_64-suite
 ```
 
-For an offline walkthrough, run `swift build`, `Packaging/assemble.sh demo`, then `open "dist/Span Demo.app"`. It uses fictional data, simulated traffic, and no network helper. The website screenshots use this data. Export them from a debug build with `Packaging/assemble.sh debug` followed by `".build/Span Export.app/Contents/MacOS/Span" --illustrate --website`.
+For an offline walkthrough, run `swift build`, `Packaging/assemble.sh demo`, then `open "dist/Span Demo.app"`. It uses fictional data, simulated traffic, and no network helper. The website screenshots use this data. Export them from a debug build with `Packaging/assemble.sh debug` followed by `".build/Span Export.app/Contents/MacOS/Span" --illustrate --website`, then run `python3 site/art.py` to make the web images.
 
 For local helper testing, set `SHAX_LOCAL_SIGNING_IDENTITY` to a consistent Apple Development identity before running `Packaging/assemble.sh release`. Install the signed build in Applications. The development helper has a separate service label and only elevates the verified Clash Verge engine.
+
+## App icon
+
+Edit `Packaging/Span.icon` in Icon Composer, then run `Packaging/icon.sh`. It compiles the light, dark, tinted and clear versions into `Sources/Shax/Artwork/`. The menu bar icon and status light draw the same shape in `Sources/Shax/Merge.swift`.
+
+`Packaging/coasts.py` cuts the detailed coastlines from Natural Earth, and `Packaging/flags.py` prepares the flags from flag-icons. Each names the file it needs at the top. Run them only to update that artwork.
 
 ## Sign and publish
 
@@ -36,3 +42,5 @@ Update the README download link and `site/release.json` with the release version
 Only `span-site` needs deployment. Cloudflare handles `shax.goodbran.com` with a proxied DNS record and a Single Redirect that preserves paths and query strings.
 
 The site uses self-hosted [Figtree](../site/public/fonts/OFL.txt). Public images live under `site/public/images/`. Keep local profiles and app captures containing real provider data out of this directory.
+
+The film is code too. `site/film/film.html` draws each frame from the time alone, and `site/film/music.py` composes the soundtrack, so nothing in it needs a license beyond the font and flags. Open the page in Chrome and press Space to preview it. After exporting the app images, run `node site/film/render.mjs` to write `site/public/film/span.mp4`, its poster, and the share image. This needs Chrome, ffmpeg, cwebp, and Python with numpy and Pillow. `--at 8,12` renders single frames to `.build/film/`, and `--stills` only the poster and share image.

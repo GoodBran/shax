@@ -29,18 +29,18 @@ import Testing
     let model = AppModel(vault: vault)
     for i in [1, 2, 4, 0, 4] { model.pick(model.servers[i].id) }
     model.pick("unknown-server")
-    #expect(model.quickServers.map(\.city) == ["Paris", "Tokyo", "London"])
+    #expect(model.otherServers.map(\.city) == ["Tokyo", "Hong Kong", "London"])
     let reopened = AppModel(vault: vault)
-    #expect(reopened.quickServers == model.quickServers)
+    #expect(reopened.otherServers == model.otherServers)
     let bytes = try Data(contentsOf: vault.location)
     #expect(bytes.range(of: Data((feed.prefix + "Paris").utf8)) == nil)
     reopened.prefs.feeds[1].servers.removeLast()
     reopened.prefs.pruneServerHistory()
-    #expect(!reopened.quickServers.contains { $0.city == "Paris" })
+    #expect(!reopened.otherServers.contains { $0.city == "Paris" })
     reopened.remove(feed.id)
-    #expect(reopened.quickServers.map(\.city) == ["Tokyo"])
+    #expect(reopened.otherServers.isEmpty && reopened.selected?.city == "Tokyo")
     reopened.remove(reopened.prefs.feeds[0].id)
-    #expect(reopened.quickServers.isEmpty && !reopened.canToggleConnection)
+    #expect(reopened.otherServers.isEmpty && !reopened.canToggleConnection)
 }
 
 @Test @MainActor func fixedSpeedLabelIsOptInAndDoesNotStoreRates() throws {
@@ -51,9 +51,10 @@ import Testing
     #expect(!options.showSpeeds)
     options.showSpeeds = true
     #expect(MenuBarOptions(defaults: defaults).showSpeeds)
-    #expect(ShaxMenuIcon.image(frame: 0, rates: nil).size.width == 18)
-    let idle = ShaxMenuIcon.image(frame: 0, rates: .zero)
-    let active = ShaxMenuIcon.image(frame: 10, rates: Rates(down: 1_234_567, up: 1_201))
+    #expect(ShaxMenuIcon.image(ShaxMenuIcon.image(for: .disconnected), rates: nil).size.width == 18)
+    let idle = ShaxMenuIcon.image(ShaxMenuIcon.image(for: .disconnected), rates: .zero)
+    let active = ShaxMenuIcon.image(
+        ShaxMenuIcon.image(for: .connected), rates: Rates(down: 1_234_567, up: 1_201))
     #expect(active.isTemplate && idle.isTemplate)
     #expect(active.size.width > 18 && idle.size == active.size)
     #expect(Rates.speed(0) == "0 B/s")
@@ -85,7 +86,7 @@ import Testing
     #expect(model.selected?.city == "Singapore")
     model.testLatency()
     #expect(model.prefs.preferredID == model.servers[2].id && model.selected?.city == "Singapore")
-    #expect(model.quickServers.map(\.city) == ["Singapore", "Tokyo", "Osaka"])
+    #expect(model.otherServers.map(\.city) == ["Tokyo", "Hong Kong", "San Francisco"])
     let original = try #require(model.selectedFeed)
     let start = model.started
     model.renameSubscription(original.id, to: "Vacation")
@@ -110,5 +111,85 @@ import Testing
     model.refresh(model.prefs.feeds)
     #expect(!model.busy && model.prefs.feeds[0].updated == before)
     await #expect(throws: Problem.self) { try await model.add(Subscription(name: "Other", payload: Data())) }
+}
+
+@Test @MainActor func demoCanCancelLoseAndReconnect() async throws {
+    let model = AppModel.demo(delay: .milliseconds(80))
+    defer { model.shutdown() }
+    var notices = [String]()
+    model.notifyLoss = { notices.append($0) }
+    func settle() async throws { while model.busy { try await Task.sleep(for: .milliseconds(5)) } }
+
+    // An asked-for disconnection is never reported as a loss.
+    model.toggleConnection()
+    try await settle()
+    #expect(model.linkState == .disconnected && notices.isEmpty)
+
+    model.toggleConnection()
+    #expect(model.linkState == .connecting && model.toggleTitle == "Cancel" && model.canToggleConnection)
+    model.toggleConnection()
+    #expect(!model.connecting && !model.canToggleConnection)
+    try await settle()
+    #expect(model.linkState == .disconnected && model.problem == nil && notices.isEmpty)
+
+    model.setConnected(true, share: true)
+    try await settle()
+    #expect(model.linkState == .connected && model.sharing)
+    model.loseDemoConnection()
+    #expect(model.linkState == .lost && model.menuStatus == "Connection lost" && notices.count == 1)
+    try await settle()
+    #expect(!model.connected && !model.sharing && model.linkState == .lost)
+    #expect(model.toggleTitle == "Reconnect" && model.problem == nil)
+    // Reconnecting restores sharing, because that is what was interrupted.
+    model.toggleConnection()
+    try await settle()
+    #expect(model.linkState == .connected && model.sharing && model.loss == nil)
+
+    model.loseDemoConnection()
+    try await settle()
+    model.dismissLoss()
+    #expect(model.linkState == .disconnected && model.toggleTitle == "Connect" && notices.count == 2)
+}
+
+@Test @MainActor func oneClickConnectsOrSwitches() async throws {
+    let model = AppModel.demo(delay: .milliseconds(40))
+    defer { model.shutdown() }
+    func settle() async throws { while model.busy { try await Task.sleep(for: .milliseconds(5)) } }
+    func other() throws -> Server { try #require(model.otherServers.first) }
+
+    // Connected: switch without reconnecting.
+    let start = model.started
+    let first = try other()
+    model.connect(to: first.id)
+    #expect(model.selected == first && model.connected && model.started == start)
+
+    model.setConnected(false)
+    try await settle()
+    let second = try other()
+    model.connect(to: second.id)
+    #expect(model.selected == second && model.linkState == .connecting)
+    // A second click can't change the destination halfway.
+    model.connect(to: first.id)
+    #expect(model.selected == second)
+    try await settle()
+    #expect(model.linkState == .connected && !model.sharing)
+
+    // After a loss it reconnects, and resumes sharing if that was interrupted.
+    model.setConnected(false)
+    try await settle()
+    model.setConnected(true, share: true)
+    try await settle()
+    model.loseDemoConnection()
+    try await settle()
+    model.connect(to: first.id)
+    try await settle()
+    #expect(model.linkState == .connected && model.sharing && model.selected == first)
+
+    // An open editor blocks connecting, as it does for the Connect button.
+    model.setConnected(false)
+    try await settle()
+    model.panel = .details
+    model.connect(to: second.id)
+    #expect(model.selected == second && model.linkState == .disconnected)
 }
 #endif
