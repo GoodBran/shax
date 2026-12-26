@@ -1,128 +1,80 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="text-scale" content="scale">
-  <title>Shax for Mac · A native proxy client</title>
-  <meta name="description" content="Bring your own subscription to Shax. Switch servers from the Mac menu bar, set rules for individual sites and reconnect to TUN after a one-time setup.">
-  <link rel="canonical" href="https://shax.goodbran.com/">
-  <meta property="og:title" content="Shax for Mac">
-  <meta property="og:description" content="A simpler proxy for Mac. Bring your subscription, choose a server and set your own routing rules.">
-  <meta property="og:type" content="website">
-  <meta property="og:url" content="https://shax.goodbran.com/">
-  <meta property="og:image" content="https://shax.goodbran.com/images/share.png">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="theme-color" content="#f7fbff">
-  <link rel="icon" href="/images/icon.png">
-  <link rel="apple-touch-icon" href="/images/icon.png">
-  <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/style.css">
-  <script defer src="/tour.js?v={{version}}"></script>
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header>
-  <div class="wrap bar">
-    <a class="brand" href="/" aria-label="Shax home"><img src="/images/shax.webp" alt="" width="52" height="52">Shax</a>
-    <nav aria-label="Main">
-      <a href="#tour">App tour</a>
-      <a href="#modes">Modes</a>
-      <a href="#questions">Questions</a>
-      <a href="/support/">Support</a>
-    </nav>
-    <a class="github" href="https://github.com/GoodBran/shax">GitHub <span aria-hidden="true">↗</span></a>
-  </div>
-</header>
-<main id="main">
-  <section class="hero">
-    <div class="wrap intro">
-      <div class="copy">
-        <h1>A simpler<br>proxy for Mac.</h1>
-        <p>Bring your own subscription. Switch servers and check speeds from the menu bar. Set rules for individual sites.</p>
+<section class="sky" aria-labelledby="intro">
+  <div class="wrap hero">
+    <div class="pitch">
+      <h1 id="intro">Your proxy,<br><span>at a glance.</span></h1>
+      <p>Connect to your own servers, switch locations, and share your connection. All from your Mac.</p>
+      <div class="actions">
         {{action}}
-        <p class="requirements">{{platform}}</p>
+        <a href="{{release}}" class="with-icon">What’s new {{external}}</a>
       </div>
-      <figure id="tour">
-        <div class="window">
-          <img id="screen" src="/images/connection.webp?v={{version}}" width="1560" height="1160" alt="Shax showing a TUN connection and a live traffic graph" fetchpriority="high">
-        </div>
-        <figcaption>
-          <div class="views" role="group" aria-label="Preview a Shax window" hidden>
-            <button type="button" data-shot="connection" aria-pressed="true">Connection</button>
-            <button type="button" data-shot="servers" aria-pressed="false">Servers</button>
-            <button type="button" data-shot="rules" aria-pressed="false">Rules</button>
-            <button type="button" data-shot="gateway" aria-pressed="false">Gateway</button>
-            <button type="button" data-shot="dark" aria-pressed="false" aria-label="Dark mode preview">
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M20.7 14.4A9.4 9.4 0 0 1 9.6 3.3a9 9 0 1 0 11.1 11.1Z"/></svg>
-            </button>
-          </div>
-          <span class="sr" role="status" id="description"></span>
-        </figcaption>
-      </figure>
+      <p class="platform">macOS 26+ &nbsp;·&nbsp; Apple silicon and Intel &nbsp;·&nbsp; v{{version}}</p>
     </div>
-  </section>
+    <img class="window" id="home-window" src="/images/connection.webp" width="1388" height="1236" fetchpriority="high" alt="Span connected to Tokyo at 24 ms, with recent locations in Japan, Singapore and Hong Kong.">
+  </div>
+  <div class="coast" aria-hidden="true"></div>
+</section>
 
-  <section class="wrap section modes" id="modes" aria-labelledby="modes-title">
+<section id="tour" class="wrap section tour" aria-labelledby="tour-title">
+  <div>
+    <p class="eyebrow">A tour of Span</p>
+    <h2 id="tour-title">Make it yours.</h2>
+    <div class="choices" role="group" aria-label="Preview a feature">
+      <button aria-pressed="true" aria-controls="screen" data-view="locations" data-alt="Locations arranged by latency with search and a favorites filter.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+        <span><strong>Locations</strong><span>Compare latency, star favorites, and switch servers from a map that works offline.</span></span>
+      </button>
+      <button aria-pressed="false" aria-controls="screen" data-view="subscriptions" data-alt="Subscriptions with refresh controls and a count of servers and locations for each provider.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+        <span><strong>Subscriptions</strong><span>Import a link or profile, review the servers, and choose how often to refresh them.</span></span>
+      </button>
+      <button aria-pressed="false" aria-controls="screen" data-view="rules" data-alt="Rules sending iCloud direct, routing GitHub through the proxy, and blocking an example domain.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V5m-4 4 4-4 4 4M6 19c0-9 12-3 12-14m-4 4 4-4 4 4"/></svg>
+        <span><strong>Rules</strong><span>Send a domain through the proxy, connect directly, or block it. Check any rule locally.</span></span>
+      </button>
+      <button aria-pressed="false" aria-controls="screen" data-view="gateway" data-alt="Gateway with the choice of selected devices or all devices on this network, including guests.">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="17" height="12" rx="2"/><path d="M7 20h5m-2-4v4"/><rect x="15" y="10" width="7" height="11" rx="1.5" fill="var(--page)"/></svg>
+        <span><strong>Gateway</strong><span>Share with selected devices or let anyone on your private network use this Mac’s connection.</span></span>
+      </button>
+    </div>
+  </div>
+  <div class="preview">
+    <img class="window" id="screen" src="/images/locations.webp" width="1388" height="1236" loading="lazy" alt="Locations arranged by latency with search and a favorites filter.">
+  </div>
+</section>
+
+<section id="modes" aria-labelledby="modes-title">
+  <div class="wrap section modes">
     <div>
-      <h2 id="modes-title">Choose what <br>goes through Shax.</h2>
-      <div class="mode-list">
-        <details name="mode" open data-mode="tun">
-          <summary>TUN</summary>
-          <p>Route traffic through Shax even in apps that ignore proxy settings. TUN is the default on new installs. It’s experimental and needs <a href="/support/#helper">one-time setup</a>.</p>
-        </details>
-        <details name="mode" data-mode="system">
-          <summary>System Proxy</summary>
-          <p>Use Shax in apps that follow your Mac’s HTTP, HTTPS and SOCKS proxy settings. System Proxy uses the same Network Helper as TUN.</p>
-        </details>
-        <details name="mode" data-mode="local">
-          <summary>Local Proxy</summary>
-          <p>Copy one address into the apps you choose. Other apps keep using their usual connection. No administrator approval is needed.</p>
-        </details>
-      </div>
+      <p class="eyebrow">Connection modes</p>
+      <h2 id="modes-title">Choose what <br>goes through.</h2>
+      <p>Start with one app or route traffic for your Mac. You can change modes while disconnected.</p>
+      <a href="/support/#helper" class="with-icon">Set up the Network Helper <span aria-hidden="true">→</span></a>
     </div>
-    <div class="diagram" aria-hidden="true" data-route="tun">
-      <svg viewBox="0 0 600 410" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="line" gradientUnits="userSpaceOnUse" x1="102" x2="501" y1="0" y2="0"><stop stop-color="#087afa"/><stop offset="1" stop-color="#00b5e1"/></linearGradient>
-          <g id="base"><rect x="-40" y="-40" width="80" height="80" rx="23" fill="white" stroke="#fff"/></g>
-        </defs>
-        <g fill="none" stroke="#92accc" stroke-linecap="round" stroke-width="3" stroke-dasharray="3 9">
-          <path d="M102 92C244 92 176 205 291 205" class="second"/>
-          <path d="M102 205H501" class="first"/>
-          <path d="M102 318C244 318 176 205 291 205" class="third"/>
-        </g>
-        <g class="tiles">
-          <use href="#base" x="102" y="92"/><use href="#base" x="102" y="205"/><use href="#base" x="102" y="318"/><use href="#base" x="501" y="205"/>
-        </g>
-        <g stroke="#1769d3" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none">
-          <rect x="81" y="76" width="42" height="32" rx="6"/><path d="m83 80 19 15 19-15"/>
-          <circle cx="102" cy="205" r="21"/><path d="m112 195-6 14-14 6 6-14Z"/>
-          <path d="M88 300h28q6 0 6 6v18q0 6-6 6h-15l-11 8v-8h-2q-6 0-6-6v-18q0-6 6-6Z"/>
-          <path d="M94 315h.1m7.9 0h.1m7.9 0h.1" stroke-width="5"/>
-          <rect x="480" y="186" width="42" height="16" rx="5"/>
-          <rect x="480" y="208" width="42" height="16" rx="5"/><path d="M489 194h.1M489 216h.1M499 194h13M499 216h13"/>
-        </g>
-      </svg>
-      <img src="/images/shax.webp" width="150" height="150" alt="" loading="lazy">
-    </div>
-  </section>
+    <dl>
+      <div><dt>Local Proxy</dt><dd>Enter Span’s HTTP or SOCKS5 address in individual apps. No administrator approval needed.</dd></div>
+      <div><dt>System Proxy</dt><dd>Use the macOS proxy settings for apps that follow them.</dd></div>
+      <div><dt>TUN <small>Experimental</small></dt><dd>Route traffic through a virtual interface, including apps that ignore system proxy settings.</dd></div>
+      <div><dt>Gateway <small>Experimental</small></dt><dd>Route other devices through your Mac over IPv4. <a href="/support/#gateway">See the setup guide</a> before you share.</dd></div>
+    </dl>
+  </div>
+</section>
 
-  <section class="wrap section questions" id="questions" aria-labelledby="faq">
-    <div><h2 id="faq">Before you <br>connect.</h2><a href="/support/">Read the setup guide <span aria-hidden="true">→</span></a></div>
-    <div class="faq">
-      <details><summary>Do I need a subscription?</summary><p>You need access to a proxy server. Use an HTTPS subscription, a server link or a local profile. Shax doesn’t sell or supply servers.</p></details>
-      <details><summary>Which Macs can run Shax?</summary><p>Shax runs on Apple silicon Macs with macOS Tahoe 26 or later. {{availability}}</p></details>
-      <details><summary>Do I need a password every time?</summary><p>Approve the Network Helper once for TUN, System Proxy and Gateway. You can reconnect while it stays enabled. A Keychain prompt for saved profiles is separate. <a href="/support/#helper">Set up or remove the helper</a>.</p></details>
-      <details><summary>Which protocols work?</summary><p>Shax uses Mihomo for Trojan, Shadowsocks, ShadowsocksR, VMess, VLESS and more. Importing a profile brings in its servers and leaves your own Shax rules in place.</p></details>
-      <details><summary>Can other devices use my Mac?</summary><p>Experimental Gateway mode lets approved IPv4 addresses on a trusted network use your Mac as their router and DNS server. <a href="/support/#gateway">Read the setup and recovery steps</a> first.</p></details>
-      <details><summary>Where do my profiles go?</summary><p>Saved profiles are encrypted on your Mac with a key in Keychain. Shax contacts your provider for updates. Optional latency checks use Google’s connectivity endpoint through each server. <a href="/privacy/">Privacy details</a></p></details>
-    </div>
-  </section>
-</main>
-<footer><div class="wrap">
-  <div class="last"><h2>Shax for Mac.</h2>{{action}}</div>
-  <div class="foot"><span>© 2026 GoodBran</span><a href="/privacy/">Privacy</a><a href="/support/">Support</a><a href="https://github.com/GoodBran/shax">GitHub ↗</a></div>
-</div></footer>
-</body>
-</html>
+<section class="wrap section faq" id="questions" aria-labelledby="faq">
+  <div>
+    <h2 id="faq">Questions?</h2>
+    <a class="with-icon" href="/support/">Visit support <span aria-hidden="true">→</span></a>
+  </div>
+  <div>
+    <details><summary>Does Span come with servers?</summary><p>Bring your own subscription or server. Add an HTTPS subscription, paste a server link, or import a Clash YAML, Base64, or text profile. No Span account is required.</p></details>
+    <details><summary>Will it run on my Intel Mac?</summary><p>Yes, if it runs macOS 26 or later. The same Universal download works on Intel and Apple silicon Macs. The app is signed with Developer ID and notarized by Apple.</p></details>
+    <details><summary>How does Span know a server’s location?</summary><p>Span reads country names, cities, codes, and flags from your provider’s labels. It doesn’t look up your IP. Ambiguous labels stay unassigned. Use the map button beside a server to correct its location.</p></details>
+    <details><summary>Where are my profiles stored?</summary><p>Span encrypts saved profiles on your Mac and keeps the key in your login Keychain. The engine uses temporary files while it runs. <a href="/privacy/">Read about privacy</a>.</p></details>
+    <details><summary>Can I upgrade from Shax?</summary><p>Yes. Disconnect and quit Shax before opening Span. The release keeps your saved profiles and mode. See the <a href="/support/#install">upgrade instructions</a> if macOS asks about your helper or Keychain.</p></details>
+  </div>
+</section>
+<section class="closing" aria-labelledby="closing-title">
+  <img src="/images/icon.png" width="96" height="96" alt="" loading="lazy">
+  <h2 id="closing-title">Span for Mac</h2>
+  {{action}}
+  <p class="platform">macOS 26+ &nbsp;·&nbsp; Apple silicon and Intel</p>
+</section>

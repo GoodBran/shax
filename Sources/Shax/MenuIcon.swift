@@ -55,36 +55,48 @@ enum ShaxMenuIcon {
         return image
     }
 
-    // The two rounded ribbon tips meet on the diagonal. Use one contour for the solid state.
+    // The two halves of the bridge meet as the sun appears.
     private nonisolated static func outline(progress: CGFloat) -> CGPath {
         let path = CGMutablePath()
-        for bottom in [false, true] {
-            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                bottom ? CGPoint(x: 18 - x, y: 18 - y) : CGPoint(x: x, y: y)
-            }
-            func tip(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                p(x + 2.45 * progress, y + 1.15 * progress)
-            }
-            if !bottom || progress < 1 { path.move(to: p(5.4, 9.12)) }
-            path.addCurve(to: p(2.3, 5.38), control1: p(3.33, 8.16), control2: p(2.3, 7.13))
-            path.addCurve(to: p(7.6, 1.5), control1: p(2.3, 2.92), control2: p(4.45, 1.5))
-            path.addLine(to: p(15.03, 1.5))
-            path.addCurve(to: p(15.66, 2.79), control1: p(15.86, 1.5), control2: p(16.14, 2.15))
-            path.addLine(to: p(14.55, 4.03))
-            path.addQuadCurve(to: p(13.45, 4.5), control: p(14.12, 4.5))
-            path.addLine(to: p(7.12, 4.5))
-            path.addCurve(to: p(6.8, 6.14), control1: p(5.8, 4.5), control2: p(5.55, 5.56))
-            if progress == 1 {
-                path.addLine(to: p(12.6, 8.88))
-            } else {
-                path.addLine(to: tip(8.03, 6.72))
-                path.addQuadCurve(to: tip(8.24, 7.41), control: tip(8.6, 6.96))
-                path.addLine(to: tip(6.68, 9.13))
-                path.addQuadCurve(to: tip(5.94, 9.37), control: tip(6.38, 9.51))
+        var transform = CGAffineTransform(a: 0.086, b: 0, c: 0, d: 0.086, tx: 0.4, ty: 0.4)
+        let lift = 1 - progress
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y * 1.13 - 0.57) }
+        if progress == 1 {
+            path.move(to: pt(8, 132))
+            path.addLine(to: pt(8, 104))
+            path.addCurve(to: pt(100, 43), control1: pt(33, 95), control2: pt(47, 43))
+            path.addCurve(to: pt(192, 104), control1: pt(153, 43), control2: pt(167, 95))
+            path.addLine(to: pt(192, 132))
+            path.addQuadCurve(to: pt(190, 134), control: pt(192, 134))
+            path.addLine(to: pt(161, 134))
+            path.addQuadCurve(to: pt(155, 128), control: pt(156, 134))
+            path.addCurve(to: pt(100, 73), control1: pt(151, 98), control2: pt(130, 73))
+            path.addCurve(to: pt(45, 128), control1: pt(70, 73), control2: pt(49, 98))
+            path.addQuadCurve(to: pt(39, 134), control: pt(44, 134))
+            path.addLine(to: pt(10, 134))
+            path.addQuadCurve(to: pt(8, 132), control: pt(8, 134))
+            path.closeSubpath()
+        } else {
+            for right in [false, true] {
+                func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                    CGPoint(x: right ? 200 - x : x, y: y * 1.13 - 0.57)
+                }
+                path.move(to: pt(8, 132))
+                path.addLine(to: pt(8, 104))
+                path.addCurve(
+                    to: pt(100 - 23 * lift, 43 + 3.6 * lift), control1: pt(33, 95), control2: pt(47, 43 + 13 * lift))
+                path.addLine(to: pt(100 - 23 * lift, 73 + 5.8 * lift))
+                path.addCurve(to: pt(45, 128), control1: pt(70 - lift * 13, 73 + 17 * lift), control2: pt(49, 98))
+                path.addQuadCurve(to: pt(39, 134), control: pt(44, 134))
+                path.addLine(to: pt(10, 134))
+                path.addQuadCurve(to: pt(8, 132), control: pt(8, 134))
                 path.closeSubpath()
             }
         }
-        if progress == 1 { path.closeSubpath() }
-        return path
+        let radius = 22.5 * progress
+        if radius > 0 {
+            path.addEllipse(in: CGRect(x: 100 - radius, y: 127.12 - radius, width: 2 * radius, height: 2 * radius))
+        }
+        return path.copy(using: &transform) ?? CGMutablePath()
     }
 }

@@ -1,11 +1,15 @@
-Shax for macOS
+Span for macOS
 
-Mihomo v1.19.36 for Darwin arm64
+Mihomo v1.19.36 for Darwin arm64 and x86_64
 Copyright the Mihomo contributors. Distributed under the GNU General Public License, version 3.
 See Mihomo-LICENSE.txt for the full terms and warranty disclaimer.
 
-Shax runs the upstream executable in a separate process. Its code signature is replaced for macOS distribution.
-The matching source and upstream build scripts are available as mihomo-source.tar.gz alongside the Shax release at
-https://github.com/GoodBran/shax/releases/tag/v@SHAX_VERSION@
+Span combines the two upstream executables into a Universal binary, signs it for macOS distribution and runs it as a separate process.
+The matching source and upstream build scripts are available as mihomo-source.tar.gz alongside the Span release at
+https://github.com/GoodBran/span/releases/tag/v@SHAX_VERSION@
 and at https://github.com/MetaCubeX/mihomo/tree/d3dadabf36a8bc9b957f3b023e2b41d47cc17cd0.
-The upstream archive is mihomo-darwin-arm64-v1.19.36.gz. See Packaging/engine.sh for its digest.
+The upstream archives are mihomo-darwin-arm64-v1.19.36.gz and mihomo-darwin-amd64-v1-v1.19.36.gz. See Packaging/engine.sh for their digests.
+
+Maps made with Natural Earth. Public domain, 1:50m Admin 0 map units.
+https://www.naturalearthdata.com/
+https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_50m_admin_0_map_units.geojson

@@ -44,7 +44,7 @@ final class SessionOwner: NSObject, HelperProtocol, @unchecked Sendable {
                 return true
             }
             guard first, service.claim(self) else {
-                reply("Another Shax network session is active. Try again after it disconnects.")
+                reply("Another Span network session is active. Try again after it disconnects.")
                 return
             }
             DispatchQueue.global(qos: .userInitiated).async { [self] in
@@ -55,7 +55,7 @@ final class SessionOwner: NSObject, HelperProtocol, @unchecked Sendable {
                 reply(failure)
             }
         } catch {
-            reply((error as? Problem)?.message ?? "Invalid Shax network request.")
+            reply((error as? Problem)?.message ?? "Invalid Span network request.")
         }
     }
 

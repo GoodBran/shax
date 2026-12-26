@@ -1,0 +1,321 @@
+import SwiftUI
+
+extension Color {
+    init(_ value: UInt32, alpha: Double = 1) {
+        self.init(
+            .sRGB, red: Double((value >> 16) & 255) / 255,
+            green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255, opacity: alpha)
+    }
+    static let ink = Color(0x17191D)
+    static let azure = Color(0x0066EA)
+}
+
+struct Tap: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.contentShape(Rectangle())
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.974 : 1)
+            .opacity(configuration.isPressed ? 0.76 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+struct SymbolButton: View {
+    let symbol: String
+    let label: String
+    var size: CGFloat = 16
+    var background: Color = .clear
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: size, weight: .medium))
+                .frame(width: 31, height: 31).background(background, in: Circle())
+        }.buttonStyle(Tap()).help(label).accessibilityLabel(label)
+    }
+}
+
+struct StatusLight: View {
+    let on: Bool
+    var body: some View {
+        let color = on ? Color(0x27BE65) : Color(0xA3A8B0)
+        Circle().fill(color).frame(width: 9, height: 9)
+            .background(Circle().fill(color.opacity(0.15)).padding(-3.5))
+            .accessibilityHidden(true)
+    }
+}
+
+struct Paint {
+    let dark: Bool
+    init(_ scheme: ColorScheme) { dark = scheme == .dark }
+    var background: Color { dark ? Color(0x202A38) : Color(0xF8F9FB) }
+    var strong: Color { dark ? .white : Color.ink }
+    var muted: Color { dark ? Color(0xB5C2D2) : Color(0x606B7B) }
+    var accent: Color { dark ? Color(0x67BDFF) : Color(0x0064DE) }
+    var paper: Color { dark ? Color(0x303B4A) : .white }
+    var wash: Color { dark ? .white.opacity(0.095) : Color(0x143052, alpha: 0.062) }
+    var line: Color { dark ? .white.opacity(0.13) : Color(0x182F4A, alpha: 0.115) }
+    var title: Color { dark ? Color(0xF3F9FF) : Color(0x102D4F) }
+    var subtitle: Color { dark ? Color(0xB8D2EF) : Color(0x435F7D) }
+    var glass: Color { dark ? Color(0x0B213D, alpha: 0.86) : .white.opacity(0.91) }
+    var red: Color { dark ? Color(0xFF8F87) : Color(0xC72726) }
+    var green: Color { dark ? Color(0x60E2BC) : Color(0x038766) }
+}
+
+struct MapArea: View {
+    let code: String, w: CGFloat, h: CGFloat
+    var large = false
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let (land, selection, grid) = Atlas.shared.paths(code, CGSize(width: w, height: h), large)
+        let dark = scheme == .dark
+        let fog = dark ? Color(0x0C2139) : Color(0xECF6FF)
+        let ocean =
+            dark
+            ? [Color(0x184267), Color(0x0E3256), Color(0x071D36)] : [Color(0xC5E3F5), Color(0x8CD1F1), Color(0x89C0F2)]
+        let coast = dark ? [Color(0x366589), Color(0x214763)] : [Color(0xF8FCFC), Color(0xE1F0EA)]
+        let active =
+            dark
+            ? [Color(0x79F1FF), Color(0x2DABFF), Color(0x2273FF)] : [Color(0x0D9BF8), Color(0x005ADF), Color(0x1242CD)]
+        ZStack {
+            LinearGradient(colors: ocean, startPoint: .topLeading, endPoint: .bottomTrailing)
+            grid.stroke(dark ? .white.opacity(0.08) : Color(0x407EAE, alpha: 0.16), lineWidth: 0.65)
+            land.fill(
+                LinearGradient(colors: coast, startPoint: .top, endPoint: .bottom), style: FillStyle(eoFill: true))
+            land.stroke(Color(0x67A3BA, alpha: 0.44), lineWidth: 0.6)
+            selection.fill(
+                LinearGradient(colors: active, startPoint: .top, endPoint: .bottom), style: FillStyle(eoFill: true)
+            )
+            .shadow(color: Color(dark ? 0x108AFD : 0x164EAC, alpha: 0.38), radius: large ? 6 : 2, y: large ? 4 : 2)
+            selection.stroke(.white.opacity(0.85), lineWidth: large ? 0.95 : 0.55)
+            if selection.isEmpty {
+                Image(systemName: "globe").font(.system(size: h * 0.55, weight: .thin)).foregroundStyle(
+                    .white.opacity(0.8)
+                )
+                .offset(x: large ? w * 0.235 : 0)
+            }
+            if large {
+                LinearGradient(
+                    stops: [
+                        .init(color: fog, location: 0), .init(color: fog.opacity(0.96), location: 0.228),
+                        .init(color: fog.opacity(0.64), location: 0.405), .init(color: fog.opacity(0), location: 0.655),
+                    ],
+                    startPoint: .leading, endPoint: .trailing)
+            }
+        }.frame(width: w, height: h).clipped().accessibilityHidden(true)
+    }
+}
+
+struct Line: View {
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { Rectangle().fill(Paint(scheme).line).frame(height: 0.75) }
+}
+
+struct Paper: ViewModifier {
+    var radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        let r = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let p = Paint(scheme)
+        content.background(p.paper, in: r).overlay(r.strokeBorder(p.line, lineWidth: 0.7))
+    }
+}
+extension View {
+    func paper(_ radius: CGFloat = 16) -> some View { modifier(Paper(radius: radius)) }
+}
+struct Action: View {
+    enum Kind { case primary, secondary, strong, danger, text }
+    let name: String
+    var symbol: String? = nil
+    var kind: Kind = .secondary
+    var wide: CGFloat? = nil
+    var enabled = true
+    var perform: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = Paint(scheme)
+        let bg: Color =
+            switch kind {
+            case .primary: Color(0x0067E9)
+            case .secondary: p.wash
+            case .strong: p.dark ? .white : Color(0x22272D)
+            case .danger: Color(0xCE3534)
+            case .text: .clear
+            }
+        let fg: Color =
+            switch kind {
+            case .primary, .danger: .white
+            case .secondary: p.strong
+            case .strong: p.dark ? Color.ink : .white
+            case .text: p.accent
+            }
+        Button(action: perform) {
+            HStack(spacing: 7) {
+                if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .semibold)) }
+                Text(name).font(.system(size: 14, weight: kind == .secondary || kind == .text ? .medium : .semibold))
+                    .fixedSize()
+            }
+            .padding(.horizontal, wide == nil && kind != .text ? 17 : 0)
+            .frame(width: wide, height: 36).foregroundStyle(fg).background(bg, in: Capsule())
+        }.buttonStyle(Tap()).disabled(!enabled).opacity(enabled ? 1 : 0.4)
+    }
+}
+
+struct Choice: View {
+    let selected: Bool
+    var square = false
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = Paint(scheme)
+        Image(
+            systemName: square
+                ? (selected ? "checkmark.square.fill" : "square") : selected ? "checkmark.circle.fill" : "circle"
+        )
+        .font(.system(size: 19)).symbolRenderingMode(.palette)
+        .foregroundStyle(selected ? Color.white : p.muted.opacity(0.55), p.accent)
+    }
+}
+struct Tabs: View {
+    let names: [String], selected: Int
+    var width: CGFloat? = nil
+    var onPick: (Int) -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = Paint(scheme)
+        HStack(spacing: 3) {
+            ForEach(names.indices, id: \.self) { i in
+                Button {
+                    onPick(i)
+                } label: {
+                    Text(names[i]).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                        .padding(.horizontal, width == nil ? 14 : 0).frame(width: width, height: 28)
+                        .foregroundStyle(selected == i ? p.strong : p.muted)
+                        .background {
+                            if selected == i {
+                                Capsule().fill(p.paper).shadow(color: .black.opacity(0.15), radius: 1.5, y: 0.8)
+                            }
+                        }
+                }.buttonStyle(Tap()).accessibilityAddTraits(selected == i ? .isSelected : [])
+            }
+        }.padding(3).background(p.wash, in: Capsule())
+    }
+}
+
+struct Field: View {
+    let hint: String
+    @Binding var value: String
+    var icon: String? = nil
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = Paint(scheme)
+        HStack(spacing: 8) {
+            if let icon { Image(systemName: icon).foregroundStyle(p.muted) }
+            TextField(hint, text: $value).textFieldStyle(.plain).accessibilityLabel(hint)
+            if !value.isEmpty {
+                Button {
+                    value = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(p.muted.opacity(0.78))
+                }
+                .accessibilityLabel("Clear")
+            }
+        }.font(.system(size: 14)).padding(.horizontal, 12).frame(height: 36).paper(11)
+    }
+}
+struct Detail: View {
+    let name: String, value: String
+    var symbol: String? = nil
+    var height: CGFloat = 43
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let p = Paint(scheme)
+        HStack(spacing: 11) {
+            if let symbol { Image(systemName: symbol).frame(width: 20).foregroundStyle(p.muted) }
+            Text(name)
+            Spacer()
+            Text(value).foregroundStyle(p.muted).lineLimit(1)
+        }.frame(height: height)
+    }
+}
+struct Headline: View {
+    let title: String
+    var sub: String? = nil
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).font(.system(size: 26, weight: .semibold)).tracking(-0.55)
+            if let sub {
+                Text(sub).foregroundStyle(Paint(scheme).muted).lineSpacing(2).fixedSize(
+                    horizontal: false, vertical: true)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+struct Badge: View {
+    let symbol: String
+    var color: Color = Color(0x087BFA)
+    var size: CGFloat = 38
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: size * 0.47, weight: .medium))
+            .foregroundStyle(color).frame(width: size, height: size)
+            .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.285, style: .continuous))
+    }
+}
+struct NextArrow: View {
+    var body: some View {
+        Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.gray.opacity(0.8))
+    }
+}
+
+struct Devices: View {
+    let code: String
+    func screen(_ w: CGFloat, _ h: CGFloat, _ radius: CGFloat, _ bezel: CGFloat) -> some View {
+        MapArea(code: code, w: w - 2 * bezel, h: h - 2 * bezel)
+            .clipShape(RoundedRectangle(cornerRadius: radius - bezel, style: .continuous))
+            .frame(width: w, height: h).background(Color(0x12141A))
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Color(0xCBCDD3), Color(0x5F6470)], startPoint: .topLeading,
+                            endPoint: .bottomTrailing), lineWidth: 0.8)
+            )
+            .shadow(color: .black.opacity(0.19), radius: 3, y: 2)
+    }
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Ellipse().fill(.black.opacity(0.17)).frame(width: 170, height: 5).blur(radius: 3)
+            VStack(spacing: 0) {
+                screen(121, 76, 5.3, 3.2)
+                    .overlay(alignment: .top) {
+                        RoundedRectangle(cornerRadius: 1.5).fill(.black).frame(width: 13, height: 3.5).offset(y: 1)
+                    }
+                RoundedRectangle(cornerRadius: 2.2)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(0x737782), Color(0xDFE4ED), Color(0xB2B8C1), Color(0xDDE0E6), Color(0x686D7B),
+                            ], startPoint: .leading, endPoint: .trailing)
+                    )
+                    .frame(width: 141, height: 4.2).overlay(alignment: .top) {
+                        Capsule().fill(Color.black.opacity(0.18)).frame(width: 19, height: 1.7)
+                    }
+            }.padding(.bottom, 4)
+            screen(47, 63, 5.3, 3.3).offset(x: 67)
+            screen(25, 51, 5.2, 1.85)
+                .overlay(alignment: .top) { Capsule().fill(.black).frame(width: 7, height: 2.5).offset(y: 2.5) }
+                .offset(x: -60)
+        }.frame(width: 190, height: 88)
+    }
+}
+
+private struct SheetStyle: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    func body(content: Content) -> some View {
+        content.font(.system(size: 14)).padding(26).frame(width: 566)
+            .background(Paint(scheme).background)
+    }
+}
+extension View {
+    func spanSheet() -> some View { modifier(SheetStyle()) }
+}

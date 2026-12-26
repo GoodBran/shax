@@ -5,7 +5,7 @@ import ShaxKit
 /// HTTP/1.0 over an owner-only directory's Unix socket. No TCP control port, CORS, or tokens.
 struct Controller: Sendable {
     let socketPath: String
-    private let unavailable = Problem("Shax lost contact with the proxy engine.")
+    private let unavailable = Problem("Span lost contact with the proxy engine.")
 
     func request(
         _ path: String, method: String = "GET", body: [String: Any]? = nil, timeout: Int = 3, accepting: Int? = nil

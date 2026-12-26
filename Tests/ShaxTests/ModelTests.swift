@@ -24,7 +24,7 @@ func samplePrefs() -> Preferences {
 @Test @MainActor func startsDisconnectedAndNavigationRemembersVisits() {
     let model = AppModel()
     #expect(model.empty && !model.connected && !model.sharing)
-    #expect(model.header == .overview && model.prefs.mode == .tun)
+    #expect(model.prefs.mode == .tun)
     model.goBack()
     #expect(model.page == .connection && !model.canGoBack)
     model.page = .servers
@@ -209,7 +209,7 @@ func samplePrefs() -> Preferences {
         "192.168.2.042", "2001:db8::1", "bad", "192.168.2.42\npass",
     ] { #expect(!homeLAN.accepts(value)) }
     let req = NetworkRequest(
-        id: UUID(), appPID: 10, corePID: 11, mode: .tun, port: 17890, link: homeLAN, clients: ["192.168.2.31"])
+        id: UUID(), appPID: 10, corePID: 11, mode: .tun, port: 17890, link: homeLAN, gateway: .selected(["192.168.2.31"]))
     try req.validate(current: homeLAN)
     #expect(throws: Problem.self) { try req.validate(current: nil) }
     #expect(throws: Problem.self) { try req.filter(tunnel: "utun2\npass") }

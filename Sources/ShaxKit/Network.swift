@@ -13,7 +13,7 @@ public enum Mode: String, Codable, CaseIterable, Sendable {
     case tun = "TUN"
     public var explanation: String {
         switch self {
-        case .local: "Only apps configured with this HTTP or SOCKS5 address use Shax."
+        case .local: "Only apps configured with this HTTP or SOCKS5 address use Span."
         case .system:
             "Sets HTTP, HTTPS and SOCKS proxies until you disconnect. Approve the network helper once in System Settings."
         case .tun:
@@ -60,21 +60,37 @@ public struct Link: Equatable, Codable, Sendable {
     }
 
     public var physical: Bool { interface.wholeMatch(of: /en[0-9]+/) != nil }
-    public var privateLAN: Bool {
-        guard physical, let ip = Self.ipv4(address), let mask = Self.ipv4(mask) else { return false }
+    public var privateLAN: Bool { privateSubnet != nil }
+    public var subnetCIDR: String? { privateSubnet?.cidr }
+
+    struct Subnet {
+        let network, broadcast: UInt32
+        let prefix: Int
+
+        private func dotted(_ value: UInt32) -> String {
+            [24, 16, 8, 0].map { String((value >> $0) & 255) }.joined(separator: ".")
+        }
+
+        var cidr: String { "\(dotted(network))/\(prefix)" }
+        var networkAddress: String { dotted(network) }
+        var broadcastAddress: String { dotted(broadcast) }
+        func containsHost(_ ip: UInt32) -> Bool { ip > network && ip < broadcast }
+    }
+
+    var privateSubnet: Subnet? {
+        guard physical, let ip = Self.ipv4(address), let mask = Self.ipv4(mask) else { return nil }
         let prefix = mask.nonzeroBitCount
         guard prefix >= 8, prefix <= 30, mask.leadingZeroBitCount == 0,
-            mask.trailingZeroBitCount == 32 - prefix
-        else { return false }
-        return ip >> 24 == 10 || (ip >> 20 == 0xac1 && prefix >= 12) || (ip >> 16 == 0xc0a8 && prefix >= 16)
+            mask.trailingZeroBitCount == 32 - prefix,
+            ip >> 24 == 10 || (ip >> 20 == 0xac1 && prefix >= 12) || (ip >> 16 == 0xc0a8 && prefix >= 16)
+        else { return nil }
+        let subnet = Subnet(network: ip & mask, broadcast: ip | ~mask, prefix: prefix)
+        return subnet.containsHost(ip) ? subnet : nil
     }
 
     public func accepts(_ client: String) -> Bool {
-        guard privateLAN, client != address, client != router,
-            let ip = Self.ipv4(client), let local = Self.ipv4(address),
-            let mask = Self.ipv4(mask)
-        else { return false }
-        return ip & mask == local & mask && ip & ~mask != 0 && ip & ~mask != ~mask
+        guard client != address, client != router, let ip = Self.ipv4(client) else { return false }
+        return privateSubnet?.containsHost(ip) == true
     }
 }
 
@@ -111,18 +127,18 @@ public struct NetworkRequest: Codable, Sendable {
     public let mode: Mode
     public let port: Int
     public let link: Link
-    public let clients: [String]
-    public init(id: UUID, appPID: Int32, corePID: Int32, mode: Mode, port: Int, link: Link, clients: [String]) {
+    public let gateway: GatewayAccess
+    public init(id: UUID, appPID: Int32, corePID: Int32, mode: Mode, port: Int, link: Link, gateway: GatewayAccess = .off) {
         self.id = id
         self.appPID = appPID
         self.corePID = corePID
         self.mode = mode
         self.port = port
         self.link = link
-        self.clients = clients
+        self.gateway = gateway
     }
     public var root: URL { URL(filePath: "/private/var/run/shax-\(id.uuidString)") }
-    public var sharing: Bool { !clients.isEmpty }
+    public var sharing: Bool { gateway != .off }
     public var dnsAddress: String { sharing ? link.address : "127.0.0.1" }
 
     public func validate(current: Link?) throws {
@@ -131,13 +147,7 @@ public struct NetworkRequest: Codable, Sendable {
         else {
             throw Problem("Connect to Wi-Fi or Ethernet and disconnect other VPNs first.")
         }
-        if sharing {
-            guard mode == .tun, link.privateLAN, clients.count <= 64,
-                clients.allSatisfy(link.accepts)
-            else {
-                throw Problem("Allow only devices on this Mac’s private IPv4 network.")
-            }
-        }
+        if sharing { _ = try gatewaySources() }
     }
 
     // The elevated instance only bridges the TUN to a loopback SOCKS server. It has no API.

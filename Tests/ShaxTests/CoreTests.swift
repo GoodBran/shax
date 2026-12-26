@@ -286,6 +286,29 @@ struct EngineTests {
         #expect(saved.feeds.allSatisfy { $0.payload == payload })
     }
 
+    @Test @MainActor func reviewingImportDoesNotCommitOrDuplicateTheSubscription() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let vault = Vault(location: folder.appending(path: "v1.sealed"), key: .init(size: .bits256))
+        try vault.write(samplePrefs())
+        let sealed = try Data(contentsOf:vault.location)
+        let model = AppModel(vault: vault)
+        let before = model.servers
+        let selected = try #require(model.selected)
+        let payload = Data("trojan://example@127.0.0.1:28443?sni=example.org#Osaka".utf8)
+        let input = Subscription(name: "Travel", payload: payload, refresh: .manual)
+        let preview = try await model.prepare(input)
+        #expect(FeedSummary(preview, prefs: model.prefs).codes == ["JP"])
+        #expect(model.servers == before && model.selected == selected && !model.busy)
+        #expect(try Data(contentsOf:vault.location) == sealed)
+        try model.savePrepared(preview)
+        #expect(throws: Problem.self) { try model.savePrepared(preview) }
+        #expect(model.selected == selected && model.page == .servers)
+        let saved = try vault.read()
+        #expect(saved.servers == before + preview.servers)
+        #expect(saved.feeds.last?.payload == payload)
+    }
+
     @Test @MainActor func namedProfileCanBeImportedAndRenamed() async throws {
         let model = AppModel()
         let payload = Data("trojan://example@127.0.0.1:28443?sni=example.org#Demo".utf8)
@@ -319,7 +342,7 @@ struct EngineTests {
 
     @Test func tunnelConfigurationPassesMihomoValidationWithoutActivation() throws {
         let req = NetworkRequest(
-            id: UUID(), appPID: 10, corePID: 11, mode: .tun, port: 17890, link: homeLAN, clients: ["192.168.2.31"])
+            id: UUID(), appPID: 10, corePID: 11, mode: .tun, port: 17890, link: homeLAN, gateway: .selected(["192.168.2.31"]))
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }

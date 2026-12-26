@@ -31,7 +31,7 @@ enum Importer {
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
-        request.setValue("clash.meta/1.19 Shax/\(version)", forHTTPHeaderField: "User-Agent")
+        request.setValue("clash.meta/1.19 Span/\(version)", forHTTPHeaderField: "User-Agent")
         do {
             let (stream, response) = try await session.bytes(for: request)
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
@@ -116,12 +116,12 @@ final class Vault {
         if status == errSecItemNotFound, create {
             let key = SymmetricKey(size: .bits256)
             var add = query
-            add[kSecAttrLabel] = "Shax encrypted profiles"
+            add[kSecAttrLabel] = "Span encrypted profiles"
             add[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             add[kSecValueData] = key.withUnsafeBytes { Data($0) }
             if SecItemAdd(add as CFDictionary, nil) == errSecSuccess { return key }
         }
-        throw Problem("Shax couldn’t access its encryption key. Unlock your login keychain and reopen Shax.")
+        throw Problem("Span couldn’t access its encryption key. Unlock your login keychain and reopen Span.")
     }
 
     func read() throws -> Preferences {

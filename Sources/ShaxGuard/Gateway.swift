@@ -39,6 +39,10 @@ final class Gateway {
 
     private func load(_ policy: String) throws {
         _ = try run(pf, ["-a", anchor, "-n", "-f", "-"], input: policy)
+        // The active network can change while the bridge starts between the two policy loads.
+        guard Link.current() == request.link else {
+            throw Problem("The network changed. Review device access before sharing.")
+        }
         _ = try run(pf, ["-a", anchor, "-f", "-"], input: policy)
         installed = true
         guard try run(pf, ["-a", anchor, "-sr"]).contains("block") else {

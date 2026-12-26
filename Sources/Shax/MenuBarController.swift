@@ -52,7 +52,7 @@ enum MenuBarClick {
 @MainActor
 final class MenuBarController: NSObject, NSPopoverDelegate {
     let model: AppModel
-    private let options = MenuBarOptions()
+    private var options: MenuBarOptions { model.menuOptions }
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let popover = NSPopover()
     private let openWindow: () -> Void
@@ -194,7 +194,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
         if !model.empty {
             add(model.operation ?? model.toggleTitle, #selector(toggle), enabled: model.canToggleConnection)
-            add("Servers…", #selector(servers), enabled: model.panel == nil)
+            add("Locations…", #selector(servers), enabled: model.panel == nil)
             menu.addItem(.separator())
         }
         add("Show Speeds in Menu Bar", #selector(toggleSpeeds)).state = options.showSpeeds ? .on : .off

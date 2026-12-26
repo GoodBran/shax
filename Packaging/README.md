@@ -1,20 +1,36 @@
 # Distribution on macOS
 
-Use this workflow for distribution outside the Mac App Store. The separate `assemble.sh` workflow is for local development. The site only serves static files. The release ZIP belongs on GitHub Releases.
+The public app is a Universal build of Span, its network helper, and Mihomo. Intel and Apple silicon Macs use the same ZIP. The app requires macOS 26 or later.
 
-1. Sign into Xcode with a team authorized for Developer ID. Set the environment variables `DEVELOPMENT_TEAM` and `SIGNING_IDENTITY` using that team's ID and the exact name of its Apple Development identity. Keep credentials and export logs out of the repository.
-2. Set the release version and increment the build number in `Packaging/Info.plist`. Run `Packaging/archive.sh`. It verifies the upstream engine and source checksums, builds for Apple silicon and signs an isolated archive. The script fills in the release tag in the bundled third-party notices. The archive path is recorded under the ignored `.build/distribution/` directory.
-3. Run `Packaging/export.sh export` to check distribution signing through Xcode. Verify the main app and both helpers with `codesign`. The signed export must still go through notarization.
-4. Run `Packaging/export.sh upload` to send the application to Apple's notary service. Once Apple accepts it, run `Packaging/package.sh` to retrieve the notarized app, validate the stapled ticket, check Gatekeeper acceptance and create a ZIP, engine source, license and checksums.
-5. Inspect and scan the release assets. Publish only those four files with the matching version tag. Verify the downloaded ZIP against SHA256SUMS, extract it and recheck Gatekeeper and the nested signatures.
-6. For a published release, create `site/release.json` with the keys `version` (without a leading v) and `sha256` (the ZIP digest). Rebuild with `node site/build.mjs`, then run `cf deploy dist --dry-run` and `cf deploy dist` from `site/` using the intended Cloudflare account.
+## Test locally
 
-## Engine and helper
+Run `Packaging/engine.sh` to download the pinned engine binaries, verify their digests, and merge them with `lipo`. Use a native test runner for each architecture. On Apple silicon with Rosetta installed, run the following from the repository root.
 
-The companion archive includes the build source, scripts and license for the pinned Mihomo revision. `source-archive.py` checks the upstream checksum and omits example configuration and test files that contain sample keys. [Third-party notices](THIRD-PARTY.txt) link to the complete upstream revision.
+```sh
+Packaging/engine.sh
+export SHAX_TEST_ENGINE="$PWD/.build/distribution/vendor/mihomo"
+swift test --arch arm64 --scratch-path .build/span-arm64-suite
+arch -x86_64 "$(xcrun -f swift-test)" --arch x86_64 --scratch-path .build/span-x86_64-suite
+```
 
-Distribution builds use the official Mihomo release pinned in `engine.sh`. The public app has no fallback to a machine's custom engine. Shax registers the bundled launch daemon through `SMAppService` after the user requests setup. The app and helper require each other’s identifier and signing team over XPC. Distribution builds also require Developer ID. The helper stages its bundled bridge in a fresh root-only folder and verifies the signature there before executing it. A local development build keeps the original Clash Verge engine signature and uses a separate service label.
+For an offline walkthrough, run `swift build`, `Packaging/assemble.sh demo`, then `open "dist/Span Demo.app"`. It uses fictional data, simulated traffic, and no network helper. The website screenshots use this data. Export them from a debug build with `Packaging/assemble.sh debug` followed by `".build/Span Export.app/Contents/MacOS/Span" --illustrate --website`.
 
-For a new helper build, test fresh approval, two connections and removal on an isolated Mac. Confirm the old registration can be removed and set up again after updating. Check the exported and notarized app includes `Contents/Library/LaunchDaemons/com.goodbran.shax.guard.plist` and its matching executable in `Contents/Helpers`.
+For local helper testing, set `SHAX_LOCAL_SIGNING_IDENTITY` to a consistent Apple Development identity before running `Packaging/assemble.sh release`. Install the signed build in Applications. The development helper has a separate service label and only elevates the verified Clash Verge engine.
 
-The app's layered icon lives in `Shax.icon`. The SwiftPM fallback in `Sources/Shax/Artwork` is compiled from it. The menu bar drawing is in `Sources/Shax/MenuIcon.swift`.
+## Sign and publish
+
+1. Sign into Xcode with a team authorized for Developer ID. Set `DEVELOPMENT_TEAM` and `SIGNING_IDENTITY` to its ID and the exact name of an Apple Development identity. Keep credentials and logs out of the repository.
+2. Set the version and increment the build number in `Packaging/Info.plist`. Run `Packaging/archive.sh`. It builds two SwiftPM trees, merges the executables before signing, and records the isolated archive path in `.build/distribution/current-archive`.
+3. Run `Packaging/export.sh export` to check distribution signing through Xcode. Verify all architectures of the app and both helpers with `codesign` and `lipo`. Keep the existing bundle, Keychain, store, and launch daemon identifiers for upgrades.
+4. Run `Packaging/export.sh upload` to submit the archive to Apple. After acceptance, run `Packaging/package.sh` to validate the stapled ticket, signatures, architectures, helper size limit, and Gatekeeper assessment. It repeats the signature and ticket checks after extracting the ZIP.
+5. Inspect and scan the four files in `dist/release-<version>`. Publish `Span-<version>-macOS-universal.zip`, `mihomo-source.tar.gz`, `Mihomo-LICENSE.txt`, and `SHA256SUMS` with the matching version tag. Verify the public ZIP against the checksums and repeat Gatekeeper and signature checks after extraction.
+
+The app includes the pinned Mihomo executables and has no fallback to a custom engine. The companion source archive includes the upstream build scripts and license. `source-archive.py` checks the upstream checksum and omits example configuration and test files containing sample keys. [Third-party notices](THIRD-PARTY.txt) identify the full revision.
+
+For a new helper build, test fresh approval, two connections, and removal on an isolated Mac. Check the old registration can be removed and the updated helper registered. The app and helper check signing team and identifier over XPC. Distribution builds also require Developer ID.
+
+## Website
+
+Update the README download link and `site/release.json` with the release version and ZIP SHA-256. Run `node site/build.mjs`. From `site/`, use `cf deploy dist --dry-run` and then `cf deploy dist`. The static site at [span.goodbran.com](https://span.goodbran.com/) links directly to GitHub Releases. The separate `site/legacy/` worker redirects the previous domain. Only redeploy it when changing redirects.
+
+The site uses self-hosted [Figtree](../site/public/fonts/OFL.txt). Public images live under `site/public/images/`. Keep local profiles and app captures containing real provider data out of this directory.

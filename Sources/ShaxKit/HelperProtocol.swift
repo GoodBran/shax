@@ -15,7 +15,7 @@ public protocol HelperClient {
 }
 
 public enum HelperService {
-    public static let version = 1
+    public static let version = 2
     public static let name = Distribution.Component.guardTool.rawValue
     public static let plist = name + ".plist"
 
@@ -25,7 +25,7 @@ public enum HelperService {
         guard data.count <= 8_192, user != 0, user != uid_t.max, user == consoleUser,
               let request = try? JSONDecoder().decode(NetworkRequest.self, from: data),
               request.appPID == peerPID, request.corePID != peerPID else {
-            throw Problem("Only Shax in the active Mac session can start the network helper.")
+            throw Problem("Only Span in the active Mac session can start the network helper.")
         }
         try request.validate(current: link)
         return request

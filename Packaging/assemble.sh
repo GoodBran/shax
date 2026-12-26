@@ -4,29 +4,24 @@ set -eu
 cd "$(dirname "$0")/.."
 build="release"
 case "$*" in
-  ""|release) app="dist/Shax.app" ;;
-  debug) app=".build/Shax Export.app"; build="debug" ;;
-  demo) app="dist/Shax Demo.app"; build="debug" ;;
+  ""|release) app="dist/Span.app" ;;
+  debug) app=".build/Span Export.app"; build="debug" ;;
+  demo) app="dist/Span Demo.app"; build="debug" ;;
   *) echo "Expected release, debug or demo" >&2; exit 1 ;;
 esac
-icons=".build/$build/ShaxIcons"
-mkdir -p "$icons"
-xcrun actool Packaging/Shax.icon --compile "$icons" --app-icon Shax \
-  --output-partial-info-plist "$icons/Info.plist" --platform macosx \
-  --minimum-deployment-target 26.0 --target-device mac --output-format human-readable-text --warnings --errors
 contents="$app/Contents"
 identity=-
 if [ "$build" = release ]; then
   identity="${SHAX_LOCAL_SIGNING_IDENTITY:--}"
 fi
 mkdir -p "$contents/MacOS" "$contents/Helpers" "$contents/Resources"
-cp ".build/$build/Shax" "$contents/MacOS/Shax.new"
-mv "$contents/MacOS/Shax.new" "$contents/MacOS/Shax"
+cp ".build/$build/Span" "$contents/MacOS/Span.new"
+mv "$contents/MacOS/Span.new" "$contents/MacOS/Span"
 cp Packaging/Info.plist "$contents/"
 if [ "$*" = demo ]; then
   plutil -replace CFBundleIdentifier -string local.shax.demo "$contents/Info.plist"
-  plutil -replace CFBundleName -string "Shax Demo" "$contents/Info.plist"
-  plutil -replace CFBundleDisplayName -string "Shax Demo" "$contents/Info.plist"
+  plutil -replace CFBundleName -string "Span Demo" "$contents/Info.plist"
+  plutil -replace CFBundleDisplayName -string "Span Demo" "$contents/Info.plist"
 else
   cp ".build/$build/ShaxGuard" "$contents/Helpers/ShaxGuard.new"
   codesign --force --sign "$identity" --options runtime --timestamp=none --identifier local.shax.guard "$contents/Helpers/ShaxGuard.new"
@@ -41,8 +36,8 @@ else
 fi
 if [ "$*" = debug ]; then
   plutil -replace CFBundleIdentifier -string local.shax.export "$contents/Info.plist"
-  plutil -replace CFBundleName -string "Shax Export" "$contents/Info.plist"
-  plutil -replace CFBundleDisplayName -string "Shax Export" "$contents/Info.plist"
+  plutil -replace CFBundleName -string "Span Export" "$contents/Info.plist"
+  plutil -replace CFBundleDisplayName -string "Span Export" "$contents/Info.plist"
 fi
 # This machine's own signed engine, without service binaries, preferences or user data.
 # No downloads. Never re-sign the engine or elevate a Homebrew/custom engine.
@@ -52,11 +47,7 @@ if [ "$*" != demo ] && [ -x "$engine" ]; then
   codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "JPH3Z7PPBB" and identifier "verge-mihomo"' "$contents/Helpers/verge-mihomo.new"
   mv "$contents/Helpers/verge-mihomo.new" "$contents/Helpers/verge-mihomo"
 fi
-for asset in Assets.car Shax.icns; do
-  cp "$icons/$asset" "$contents/Resources/$asset.new"
-  mv "$contents/Resources/$asset.new" "$contents/Resources/$asset"
-done
-cp Sources/Shax/Artwork/Globe.png "$contents/Resources/"
+cp Sources/Shax/Artwork/Span.icns Sources/Shax/Artwork/World.geojson "$contents/Resources/"
 codesign --force --sign "$identity" --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 echo "$app"

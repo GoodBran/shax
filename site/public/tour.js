@@ -1,48 +1,26 @@
-const tour = document.querySelector('.views')
-const picture = document.querySelector('#screen')
-const revision = new URL(picture.src).search
-const status = document.querySelector('#description')
-const captions = {
-  connection: 'Shax showing a TUN connection and a live traffic graph',
-  servers: 'Servers grouped by subscription with protocol and latency for each server',
-  rules: 'Domain rules with Direct, Proxy and Block actions',
-  gateway: 'Gateway with one router and DNS address and two allowed devices',
-  dark: 'A connected Shax window in dark mode',
+const theme = document.querySelector('.theme')
+const home = document.querySelector('#home-window')
+
+function setTheme(dark) {
+  document.documentElement.classList.toggle('dark', dark)
+  theme.setAttribute('aria-pressed', String(dark))
+  if (home) home.src = dark ? '/images/dark.webp' : '/images/connection.webp'
 }
 
-tour.hidden = false
-let requested = 'connection'
-for (const button of tour.querySelectorAll('button')) {
-  button.addEventListener('click', async () => {
-    const shot = button.dataset.shot
-    requested = shot
-    const next = new Image()
-    next.src = '/images/' + shot + '.webp' + revision
-    try {
-      await next.decode()
-    } catch {
-      if (requested === shot) status.textContent = 'Preview unavailable. Please try again.'
-      return
-    }
-    if (requested !== shot) return
-    picture.src = next.src
-    picture.alt = captions[shot]
-    status.textContent = captions[shot]
-    for (const option of tour.querySelectorAll('button')) {
-      option.setAttribute('aria-pressed', String(option === button))
-    }
-  })
-}
+try { setTheme(sessionStorage.getItem('theme') === 'dark') } catch { /* Storage is optional. */ }
+theme.hidden = false
+theme.addEventListener('click', () => {
+  const dark = !document.documentElement.classList.contains('dark')
+  setTheme(dark)
+  try { sessionStorage.setItem('theme', dark ? 'dark' : 'light') } catch { /* Keep the page setting. */ }
+})
 
-const diagram = document.querySelector('.diagram')
-const modes = document.querySelectorAll('[data-mode]')
-for (const mode of modes) {
-  mode.addEventListener('toggle', () => {
-    if (mode.open) {
-      for (const other of modes) {
-        if (other !== mode) other.open = false
-      }
-    }
-    diagram.dataset.route = [...modes].find(element => element.open)?.dataset.mode ?? 'none'
+const screenImage = document.querySelector('#screen')
+const views = document.querySelectorAll('[data-view]')
+for (const button of views) {
+  button.addEventListener('click', () => {
+    for (const view of views) view.setAttribute('aria-pressed', String(view === button))
+    screenImage.alt = button.dataset.alt
+    screenImage.src = '/images/' + button.dataset.view + '.webp'
   })
 }

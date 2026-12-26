@@ -3,20 +3,13 @@ import ShaxKit
 
 enum Page: String, CaseIterable, Identifiable {
     case connection = "Connection"
-    case servers = "Servers"
+    case servers = "Locations"
     case subscriptions = "Subscriptions"
     case gateway = "Gateway"
     case rules = "Rules"
+    case settings = "Settings"
     var id: Self { self }
-    var icon: String {
-        switch self {
-        case .connection: "bolt.horizontal.circle"
-        case .servers: "server.rack"
-        case .subscriptions: "link"
-        case .gateway: "personalhotspot"
-        case .rules: "arrow.triangle.branch"
-        }
-    }
+
 }
 
 enum Policy: String, CaseIterable, Codable {
@@ -140,15 +133,21 @@ struct Rule: Identifiable, Codable {
     static func hostname(_ input: String) -> String? {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard value.utf8.count <= 253,
-            value.wholeMatch(of: /([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])/) != nil
+            value.wholeMatch(of: /([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])/)
+                != nil
         else { return nil }
         return value
     }
 }
 
 enum Panel: Identifiable, Hashable {
+    case editRule(UUID)
+    case region(String)
     case networkHelper
-    case addSubscription, importProfile(URL), renameSubscription(UUID), deviceSetup, addDevice, addRule, details
+    case addSubscription
+    case importProfile(URL)
+    case renameSubscription(UUID)
+    case deviceSetup, addDevice, addRule, details
     var id: Self { self }
 }
 
@@ -156,12 +155,16 @@ struct Preferences: Codable, Sendable {
     var feeds: [Subscription] = []
     var preferredID: String?
     // Older sealed profiles have no history. Keep provider-specific IDs in this same store.
-    private var recentServerIDs: [String]?
+    private(set) var recentServerIDs: [String]?
+    var regionOverrides: [String: String]?
+    var favorites: Set<String>?
     var mode: Mode = .tun
     var port = 17890
     var policy: Policy = .rules
     var devices: [Device] = []
     var deviceNetwork: Link?
+    // Separate from the saved list so switching access modes never moves or erases it.
+    var allDevicesNetwork: Link?
     var rules: [Rule] = []
     var defaultPath: Destination = .proxy
 
@@ -197,6 +200,7 @@ struct Preferences: Codable, Sendable {
 
     mutating func pruneServerHistory() {
         let available = Set(servers.map(\.id))
+        regionOverrides = regionOverrides?.filter { available.contains($0.key) }
         recentServerIDs?.removeAll { !available.contains($0) }
     }
     var orderedRules: [Rule] {
@@ -204,9 +208,12 @@ struct Preferences: Codable, Sendable {
     }
     var fallback: Destination { policy == .all ? .proxy : defaultPath }
 
+    func matchingRule(for name: String) -> Rule? {
+        orderedRules.first { name == $0.domain || name.hasSuffix("." + $0.domain) }
+    }
     func route(for domain: String) -> Destination? {
         guard let name = Rule.hostname(domain) else { return nil }
-        return orderedRules.first { name == $0.domain || name.hasSuffix("." + $0.domain) }?.destination ?? fallback
+        return matchingRule(for: name)?.destination ?? fallback
     }
     var coreRules: [String] {
         orderedRules.map { "DOMAIN-SUFFIX,\($0.domain),\($0.destination.target)" } + ["MATCH,\(fallback.target)"]

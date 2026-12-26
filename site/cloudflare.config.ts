@@ -1,8 +1,8 @@
 export default {
   worker: {
-    name: "shax-site",
+    name: "span-site",
     compatibilityDate: "2026-11-13",
-    domains: ["shax.goodbran.com"],
+    domains: ["span.goodbran.com"],
     assets: {
       htmlHandling: "auto-trailing-slash",
       notFoundHandling: "404-page",

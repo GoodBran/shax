@@ -24,7 +24,7 @@ public enum Distribution {
             SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
                 == errSecSuccess,
             let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
-        else { throw Problem("Install a signed copy of Shax to use the network helper.") }
+        else { throw Problem("Install a signed copy of Span to use the network helper.") }
         return try requirement(for: component, team: team)
     }
 
@@ -45,7 +45,7 @@ public enum Distribution {
               SecStaticCodeCreateWithPath(file as CFURL, [], &executable) == errSecSuccess, let executable,
               SecStaticCodeCheckValidity(executable, SecCSFlags(rawValue: kSecCSStrictValidate), requirement)
                 == errSecSuccess else {
-            throw Problem("Shax couldn’t verify a network component. Reinstall the signed app.")
+            throw Problem("Span couldn’t verify a network component. Reinstall the signed app.")
         }
     }
 }

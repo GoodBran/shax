@@ -5,7 +5,7 @@ import Testing
 @testable import ShaxKit
 
 private func exampleRequest(mode: Mode = .tun) -> NetworkRequest {
-    NetworkRequest(id: UUID(), appPID: 10, corePID: 11, mode: mode, port: 17890, link: homeLAN, clients: [])
+    NetworkRequest(id: UUID(), appPID: 10, corePID: 11, mode: mode, port: 17890, link: homeLAN)
 }
 
 @Test func helperOnlyAcceptsBoundConsoleSessions() throws {
@@ -23,7 +23,7 @@ private func exampleRequest(mode: Mode = .tun) -> NetworkRequest {
     let local = try JSONEncoder().encode(exampleRequest(mode: .local))
     #expect(throws: Problem.self) { try decode(local, 10, 501, 501, homeLAN) }
     let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    #expect(Set(fields.keys) == ["id", "appPID", "corePID", "mode", "port", "link", "clients"])
+    #expect(Set(fields.keys) == ["id", "appPID", "corePID", "mode", "port", "link", "gateway"])
 }
 
 @Test func signingRulesAreValidAndDistinct() throws {

@@ -2,8 +2,9 @@
 import PackageDescription
 
 let package = Package(
-    name: "Shax",
+    name: "Span",
     platforms: [.macOS(.v26)],
+    products: [.executable(name: "Span", targets: ["Shax"])],
     targets: [
         .target(name: "ShaxKit"),
         .executableTarget(name: "Shax", dependencies: ["ShaxKit"], resources: [.process("Artwork")]),

@@ -27,14 +27,14 @@ private func stageBridge(in folder: URL) throws -> URL {
     let executable = path.withUnsafeBufferPointer { URL(filePath: String(cString: $0.baseAddress!)) }
     let source = executable.deletingLastPathComponent().appending(path: name)
     let fd = open(source.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
-    guard fd >= 0 else { throw Problem("TUN needs the signed engine bundled with Shax.") }
+    guard fd >= 0 else { throw Problem("TUN needs the signed engine bundled with Span.") }
     let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     defer { try? file.close() }
     var info = stat()
     guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
           (1...134_217_728).contains(info.st_size),
           let data = try file.read(upToCount: Int(info.st_size)), data.count == info.st_size else {
-        throw Problem("Invalid Shax engine.")
+        throw Problem("Invalid Span engine.")
     }
     let copy = folder.appending(path: "bridge")
     try data.write(to: copy, options: .withoutOverwriting)
@@ -68,7 +68,7 @@ func session(_ request: NetworkRequest, owner: SessionOwner) throws {
     func alive() -> Bool {
         owner.active && kill(request.appPID, 0) == 0 && kill(request.corePID, 0) == 0
     }
-    guard getuid() == 0, alive() else { throw Problem("The Shax session has already ended.") }
+    guard getuid() == 0, alive() else { throw Problem("The Span session has already ended.") }
     try request.validate(current: Link.current())
     let proxies = SCDynamicStoreCopyProxies(nil) as? [String: Any] ?? [:]
     if ["HTTP", "HTTPS", "SOCKS", "ProxyAutoConfig", "ProxyAutoDiscovery"].contains(where: {
@@ -80,7 +80,7 @@ func session(_ request: NetworkRequest, owner: SessionOwner) throws {
     guard lock >= 0 else { throw Problem("Unable to open the network session lock.") }
     defer { close(lock) }
     guard flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-        throw Problem("A Shax network session is already running.")
+        throw Problem("A Span network session is already running.")
     }
     guard mkdir(folder.path, 0o700) == 0 else { throw Problem("Unable to prepare a private session.") }
     defer { try? FileManager.default.removeItem(at: folder) }

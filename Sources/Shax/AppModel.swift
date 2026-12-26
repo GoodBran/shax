@@ -12,17 +12,41 @@ final class AppModel {
         get { history[position] }
         set {
             guard let next = newValue, next != history[position] else { return }
+            browsingCode = nil
+            gatewayStep = .access
             history.removeSubrange((position + 1)...)
             history.append(next)
             position += 1
         }
     }
-    func goBack() { if canGoBack { position -= 1 } }
-    func goForward() { if canGoForward { position += 1 } }
-
-    var header: ConnectionHeaderStyle = .overview {
-        didSet { layout?.set(header.rawValue, forKey: "connectionHeader") }
+    func back() {
+        if gatewayStep != .access {
+            gatewayStep = .access
+        } else if browsingCode != nil {
+            browsingCode = nil
+        } else {
+            goBack()
+        }
     }
+    func goBack() {
+        if canGoBack {
+            browsingCode = nil
+            gatewayStep = .access
+            position -= 1
+        }
+    }
+    func goForward() {
+        if canGoForward {
+            browsingCode = nil
+            gatewayStep = .access
+            position += 1
+        }
+    }
+
+    let menuOptions = MenuBarOptions()
+    var browsingCode: String?
+    enum GatewayStep { case access, devices, review }
+    var gatewayStep: GatewayStep = .access
     var trafficExpanded = true {
         didSet { layout?.set(!trafficExpanded, forKey: "hideTrafficGraph") }
     }
@@ -50,7 +74,7 @@ final class AppModel {
             guard !storageReadFailed, let vault else { return }
             do { try vault.write(prefs) } catch {
                 problem =
-                    "Shax couldn’t save the update. Your last saved profiles are unchanged. Check Keychain access and disk space."
+                    "Span couldn’t save the update. Your last saved profiles are unchanged. Check Keychain access and disk space."
             }
         }
     }
@@ -86,11 +110,28 @@ final class AppModel {
     var searchesServers: Bool { page == .servers && !empty }
     var empty: Bool { prefs.feeds.isEmpty }
     var address: String { link?.address ?? "Unavailable" }
+    var allowAllDevices: Bool {
+        get { prefs.allDevicesNetwork == link && link?.privateLAN == true }
+        set {
+            guard !locked, let link, link.privateLAN else { return }
+            prefs.allDevicesNetwork = newValue ? link : nil
+        }
+    }
     var clients: [String] {
-        guard let link, prefs.deviceNetwork == link else { return [] }
+        guard !allowAllDevices, let link, prefs.deviceNetwork == link else { return [] }
         return prefs.devices.filter { $0.allowed && link.accepts($0.id) }.map(\.id)
     }
+    var gatewayAccess: GatewayAccess {
+        if allowAllDevices { return .allDevices }
+        let addresses = clients
+        return addresses.isEmpty ? .off : .selected(addresses)
+    }
     var connectedCount: Int { sharing ? clients.count : 0 }
+    var gatewayStatus: String {
+        if allowAllDevices { return "All devices on this network" }
+        let count = connectedCount
+        return count == 1 ? "1 device allowed" : "\(count) devices allowed"
+    }
     var status: String {
         if let operation { return operation }
         if !hasEngine { return "Engine unavailable" }
@@ -115,7 +156,7 @@ final class AppModel {
             self.prefs = settings
             storageReadFailed = true
             problem =
-                "Couldn’t open saved profiles. Unlock your login keychain and reopen Shax. The saved file will not be overwritten."
+                "Couldn’t open saved profiles. Unlock your login keychain and reopen Span. The saved file will not be overwritten."
         }
         link = Link.current()
     }
@@ -138,9 +179,6 @@ final class AppModel {
     }
 
     func restoreLayout(from defaults: UserDefaults) {
-        if let style = defaults.string(forKey: "connectionHeader").flatMap(ConnectionHeaderStyle.init) {
-            header = style
-        }
         trafficExpanded = !defaults.bool(forKey: "hideTrafficGraph")
         layout = defaults
     }
@@ -186,7 +224,7 @@ final class AppModel {
         #if DEBUG
             if IllustrationExport.isRunning { return }
         #endif
-        if !connected { link = Link.current() }
+        if !locked { link = Link.current() }
     }
     func matches(_ page: Page, search: String) -> Bool {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -198,17 +236,25 @@ final class AppModel {
                     "System Proxy", "Local Proxy", "TUN", "SOCKS5", "Port", "Mode", "Routing", "Network", "Latency",
                     "Traffic", "Activity", "Protocol", "VPN", "Network Helper",
                 ]
-            case .servers: ["Test Latency"] + servers.flatMap { [$0.city, $0.transport] }
+            case .settings: ["Settings", "Speeds"]
+            case .servers: ["Servers", "Test Latency"] + servers.flatMap { [$0.city, $0.transport] }
             case .subscriptions: ["Refresh", "Link", "Import", "Rename"] + prefs.feeds.flatMap { [$0.name, $0.host] }
             case .gateway:
-                ["Router", "DNS", "Sharing", "Wi-Fi", "Devices", "IP Address", address] + prefs.devices.map(\.name)
+                ["Router", "DNS", "Sharing", "Wi-Fi", "Allow All Devices", "IP Address", address]
+                    + prefs.devices.map(\.name)
             case .rules: ["Domain", "Block", "Direct", "Routing"] + prefs.rules.map(\.domain)
             }
         return keywords.contains { $0.localizedCaseInsensitiveContains(query) }
     }
 
     func add(_ input: Subscription) async throws {
-        guard !isDemo else { throw Problem("Open Shax to import a real subscription.") }
+        let feed = try await prepare(input)
+        try savePrepared(feed)
+    }
+
+    /// Read the subscription once, then show a local preview before writing it to the vault.
+    func prepare(_ input: Subscription) async throws -> Subscription {
+        guard !isDemo else { throw Problem("Open Span to import a real subscription.") }
         guard !locked, !storageReadFailed else { throw Problem("Disconnect first and check Keychain access.") }
         operation = "Importing…"
         defer { operation = nil }
@@ -221,20 +267,33 @@ final class AppModel {
         }
         feed = try await Importer.parse(feed)
         try Task.checkCancellation()
+        return feed
+    }
+
+    func savePrepared(_ feed: Subscription) throws {
+        guard !isDemo, !locked, !storageReadFailed, !feed.servers.isEmpty else {
+            throw Problem("Disconnect first and check Keychain access.")
+        }
+        guard !prefs.feeds.contains(where: { $0.id == feed.id || (feed.url != nil && $0.url == feed.url) }) else {
+            throw Problem("This subscription has already been added.")
+        }
         var update = prefs
         if update.feeds.isEmpty { update.preferredID = feed.servers.first?.id }
         update.feeds.append(feed)
         prefs = update
-        page = .servers
+        browse()
     }
 
-    func renameSubscription(_ id: UUID, to input: String) {
+    func renameSubscription(_ id: UUID, to input: String, refresh: Refresh? = nil) {
         guard !busy, !storageReadFailed, let index = prefs.feeds.firstIndex(where: { $0.id == id }) else { return }
         let current = prefs.feeds[index].name
         let name = Subscription.displayName(input, fallback: current)
-        guard name != current else { return }
+        var feed = prefs.feeds[index]
+        if let refresh, !locked, !isDemo, feed.url != nil { feed.refresh = refresh }
+        guard name != current || feed.refresh != prefs.feeds[index].refresh else { return }
         // The engine uses the subscription UUID, so a display name can change during a session.
-        prefs.feeds[index].name = name
+        feed.name = name
+        prefs.feeds[index] = feed
     }
 
     func remove(_ id: UUID) {
@@ -357,15 +416,24 @@ final class AppModel {
             panel = .addSubscription
             return
         }
+        let previousLink = link
+        readNetwork()
+        let access: GatewayAccess = share ? gatewayAccess : .off
         if share {
-            readNetwork()
-            guard !clients.isEmpty else {
-                problem = "Allow at least one device on the current network."
+            guard link == previousLink else {
+                problem = "The network changed. Review device access before sharing."
+                return
+            }
+            guard access != .off else {
+                problem = "Allow a device or turn on access for all devices on this network."
                 return
             }
         }
         #if DEBUG
-            if isDemo { startDemo(sharing: share); return }
+            if isDemo {
+                startDemo(sharing: share)
+                return
+            }
         #endif
         if share || prefs.mode != .local {
             helperEnabled = NetworkHelper.enabled
@@ -375,15 +443,15 @@ final class AppModel {
             }
         }
         operation = "Connecting…"
-        Task { await connect(share: share) }
+        Task { await connect(gateway: access) }
     }
 
-    private func connect(share: Bool) async {
+    private func connect(gateway: GatewayAccess) async {
         let engine = Core()
         core = engine
+        let share = gateway != .off
         let mode: Mode = share ? .tun : prefs.mode
         do {
-            readNetwork()
             if mode != .local, link?.physical != true {
                 throw Problem("Connect to Wi-Fi or Ethernet and disconnect any other VPN first.")
             }
@@ -393,10 +461,9 @@ final class AppModel {
             try await engine.listen(port: prefs.port)
             if mode != .local, let link {
                 operation = "Starting network…"
-                if share && clients.isEmpty { throw Problem("The allowed devices no longer match this network.") }
                 let request = NetworkRequest(
                     id: UUID(), appPID: getpid(), corePID: engine.lifetime.process.processIdentifier,
-                    mode: mode, port: prefs.port, link: link, clients: share ? clients : [])
+                    mode: mode, port: prefs.port, link: link, gateway: gateway)
                 let service = try NetworkSession()
                 network = service
                 try await service.start(request)
@@ -456,6 +523,6 @@ final class AppModel {
     func report(_ error: Error) {
         problem =
             (error as? Problem)?.message
-            ?? "Shax couldn’t complete this operation. Check the engine and your connection."
+            ?? "Span couldn’t complete this operation. Check the engine and your connection."
     }
 }

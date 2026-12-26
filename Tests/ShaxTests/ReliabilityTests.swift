@@ -130,12 +130,11 @@ struct ReliabilityTests {
     defer { defaults.removePersistentDomain(forName: suite) }
     let model = AppModel()
     model.restoreLayout(from: defaults)
-    #expect(model.header == .overview && model.trafficExpanded)
-    model.header = .compact
+    #expect(model.trafficExpanded)
     model.trafficExpanded = false
     let next = AppModel()
     next.restoreLayout(from: defaults)
-    #expect(next.header == .compact && !next.trafficExpanded)
+    #expect(!next.trafficExpanded)
 }
 
 #if DEBUG
