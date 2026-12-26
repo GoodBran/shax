@@ -208,8 +208,10 @@ struct EngineTests {
         #expect(model.selectedFeed?.name == "Local testing" && model.selected?.city == "One")
         let url = "http://127.0.0.1:\(origin.port)/"
         #expect(try requestVia(port, url: url) == "direct")
-        try await Task.sleep(for: .milliseconds(1200))
-        #expect(model.rates.contains { $0.down > 0 && $0.up > 0 })
+        // Speeds are read once a second, and later than that on a busy Mac.
+        func measured() -> Bool { model.rates.contains { $0.down > 0 && $0.up > 0 } }
+        for _ in 0..<200 where !measured() { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(measured())
         model.setConnected(false)
         for _ in 0..<100 where model.busy { try await Task.sleep(for: .milliseconds(50)) }
         #expect(!model.connected && !Loopback.socksHandshake(port))

@@ -189,7 +189,8 @@ struct MainView: View {
     }
 
     private func arriving(_ page: some View) -> some View {
-        page.frame(maxWidth: .infinity, maxHeight: .infinity).background(Paint(scheme).background)
+        page.frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(WindowHandle().accessibilityHidden(true)).background(Paint(scheme).background)
             .zIndex(Double(model.visits)).transition(.cover)
     }
 }
@@ -226,7 +227,54 @@ struct TitleBar: View {
                     model.page = .connection
                 }
             }.padding(.leading, 96).padding(.trailing, 19)
-            Text(title).font(.system(size: 15, weight: .semibold))
-        }.frame(height: 55)
+            Text(title).font(.system(size: 15, weight: .semibold)).allowsHitTesting(false)
+        }.frame(height: TitleStrip.height).background(TitleStrip())
     }
+}
+
+/// Moves the window like a title bar. Span draws its own content there, and some of it is a button.
+struct TitleStrip: View {
+    static let height: CGFloat = 55
+    var body: some View { WindowHandle().frame(height: Self.height).accessibilityHidden(true) }
+}
+
+struct WindowHandle: NSViewRepresentable {
+    /// For a handle over a button: a press that doesn't move still counts as a click.
+    var click: (() -> Void)?
+
+    final class Handle: NSView {
+        var click: (() -> Void)?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { click == nil }
+        private var pressed: NSEvent?
+        override func mouseDragged(with event: NSEvent) {
+            guard let start = pressed else { return }
+            let (from, to) = (start.locationInWindow, event.locationInWindow)
+            guard hypot(to.x - from.x, to.y - from.y) > 3 else { return }
+            pressed = nil
+            window?.performDrag(with: start)
+        }
+        override func mouseUp(with event: NSEvent) {
+            guard pressed != nil else { return }
+            pressed = nil
+            click?()
+        }
+        override func mouseDown(with event: NSEvent) {
+            guard click == nil else {
+                pressed = event
+                return
+            }
+            guard event.clickCount == 2 else {
+                window?.performDrag(with: event)
+                return
+            }
+            // What a double-click does is up to System Settings.
+            switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+            case "None": break
+            case "Minimize": window?.performMiniaturize(nil)
+            default: window?.performZoom(nil)
+            }
+        }
+    }
+    func makeNSView(context: Context) -> Handle { Handle() }
+    func updateNSView(_ view: Handle, context: Context) { view.click = click }
 }

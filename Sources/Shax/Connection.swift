@@ -52,6 +52,8 @@ struct ConnectionView: View {
             }
         }
         .smoothly(Motion.settle, model.empty)
+        // The map is a button, so the part under the title bar needs a handle of its own.
+        .overlay(alignment: .top) { TitleStrip() }
         .overlay(alignment: .topTrailing) {
             SymbolButton(symbol: "gearshape", label: "Settings", background: p.glass) {
                 model.page = .settings
@@ -82,7 +84,9 @@ struct ConnectionView: View {
                     }.frame(maxWidth: w * 0.48, alignment: .leading).foregroundStyle(p.title).padding(.leading, 32)
                         .offset(y: -9).contentTransition(.opacity).smoothly(Motion.map, code)
                 }
-        }.buttonStyle(.plain).help("Choose a location or server")
+        }.buttonStyle(.plain)
+            .overlay { WindowHandle { model.browse() }.accessibilityHidden(true) }
+            .help("Choose a location or server")
             .overlay(alignment: .bottomLeading) {
                 if model.sharing {
                     Button {

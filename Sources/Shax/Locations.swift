@@ -79,6 +79,7 @@ struct ServersView: View {
                     panel(results, group).offset(x: arrived || reduceMotion ? 0 : -26)
                         .onAppear { withAnimation(.smooth(duration: 0.32)) { arrived = true } }
                 }
+                .overlay(alignment: .top) { TitleStrip() }
                 .overlay(alignment: .topTrailing) {
                     SymbolButton(symbol: "xmark", label: "Return to connection", size: 13, background: p.glass) {
                         model.page = .connection

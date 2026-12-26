@@ -4,7 +4,7 @@
 
 Bring your own servers. Compare latency, switch locations from the menu bar, and decide which domains go through your proxy.
 
-**[Download for Mac](https://github.com/GoodBran/span/releases/download/v0.7.0/Span-0.7.0-macOS-universal.zip)** · [Website](https://span.goodbran.com/) · [Setup](https://span.goodbran.com/support/) · [Privacy](https://span.goodbran.com/privacy/) · [Releases](https://github.com/GoodBran/span/releases)
+**[Download for Mac](https://github.com/GoodBran/span/releases/download/v0.7.1/Span-0.7.1-macOS-universal.zip)** · [Website](https://span.goodbran.com/) · [Setup](https://span.goodbran.com/support/) · [Privacy](https://span.goodbran.com/privacy/) · [Releases](https://github.com/GoodBran/span/releases)
 
 One signed, notarized app for **Apple silicon and Intel** Macs running **macOS 15 or later**.
 
