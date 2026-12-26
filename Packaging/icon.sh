@@ -5,6 +5,6 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 xcrun actool Packaging/Span.icon --compile "$work" --app-icon Span --platform macosx \
-  --minimum-deployment-target 26.0 --output-partial-info-plist "$work/Info.plist" \
+  --minimum-deployment-target 15.0 --output-partial-info-plist "$work/Info.plist" \
   --errors --warnings --output-format human-readable-text
 cp "$work/Span.icns" "$work/Assets.car" Sources/Shax/Artwork/

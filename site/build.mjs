@@ -18,7 +18,7 @@ const brand = `<a class="brand" href="/"><svg viewBox="0 0 18 18" aria-hidden="t
 const source = name => readFileSync('src/' + name + '.html', 'utf8')
 const shell = source('layout')
 const pages = [
-  ['index', 'Span · The proxy app for your Mac', 'Add your own servers, see where you’re connected on a map, and switch countries from the menu bar. For macOS 26 on Apple silicon and Intel.'],
+  ['index', 'Span · The proxy app for your Mac', 'Add your own servers, see where you’re connected on a map, and switch countries from the menu bar. For macOS 15 or later on Apple silicon and Intel.'],
   ['support', 'Support · Span for Mac', 'Install Span, add a subscription, set up the Network Helper and share a connection with your other devices.'],
   ['privacy', 'Privacy · Span for Mac', 'How Span stores profiles on your Mac and which services receive network requests.'],
   ['404', 'Page not found · Span', 'Return to Span for Mac.'],

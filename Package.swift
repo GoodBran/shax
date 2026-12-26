@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "Span",
-    platforms: [.macOS(.v26)],
+    platforms: [.macOS(.v15)],
     products: [.executable(name: "Span", targets: ["Shax"])],
     // Reads server details from Clash profiles.
     dependencies: [.package(url: "https://github.com/jpsim/Yams.git", exact: "6.2.1")],

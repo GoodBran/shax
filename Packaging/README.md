@@ -1,6 +1,6 @@
 # Distribution on macOS
 
-The public app is a Universal build of Span, its network helper, and Mihomo. Intel and Apple silicon Macs use the same ZIP. The app requires macOS 26 or later.
+The public app is a Universal build of Span, its network helper, and Mihomo. Intel and Apple silicon Macs use the same ZIP. The app requires macOS 15 or later.
 
 ## Test locally
 
