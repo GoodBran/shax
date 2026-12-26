@@ -259,17 +259,17 @@ private let clash = """
     #expect(model.openFeed == nil)
 }
 
-@Test @MainActor func theServerInUseCannotBeChanged() throws {
+@Test @MainActor func theServerInUseCanBeChangedAndRemoved() throws {
     let model = AppModel.demo()
     defer { model.shutdown() }
     let current = try #require(model.selected?.id)
     let other = try #require(model.servers.last?.id)
     let count = model.servers.count
-    model.removeServer(current)
-    model.setNote(current, true)
     model.save(ServerEdit(name: "Other"), region: "FR", for: current)
-    #expect(model.servers.count == count && model.selected?.id == current && !model.prefs.isEdited(current))
+    #expect(model.selected?.id == current && model.selected?.city == "Other" && model.prefs.isEdited(current))
     model.removeServer(other)
-    #expect(model.servers.count == count - 1)
+    #expect(model.servers.count == count - 1 && model.selected?.id == current)
+    model.removeServer(current)
+    #expect(model.servers.count == count - 2 && model.selected != nil && model.selected?.id != current && model.connected)
     model.setConnected(false)
 }

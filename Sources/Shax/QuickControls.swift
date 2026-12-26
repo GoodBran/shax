@@ -1,9 +1,9 @@
-import ShaxKit
 import SwiftUI
 
 extension AppModel {
     var appName: String { isDemo ? "Span Demo" : "Span" }
     var menuStatus: String {
+        if recovering { return waitingForNetwork ? "Waiting for network" : "Reconnecting…" }
         // Stay on the reason for the interruption while the old session cleans up.
         if loss != nil, !busy || connected { return "Connection lost" }
         if let operation { return operation }
@@ -11,7 +11,7 @@ extension AppModel {
         if empty { return appName }
         if sharing { return "Sharing" }
         if !connected { return "Disconnected" }
-        return mode == .local ? "Listening" : "Connected"
+        return wholeMac ? "Connected" : "Local proxy on"
     }
     static let lossNote = "Your apps aren’t using the proxy"
 }
@@ -64,11 +64,6 @@ struct QuickControls: View {
                     .padding(.horizontal, 16).padding(.bottom, 14).transition(.swap)
             } else if model.linkState == .connected {
                 speeds.padding(.horizontal, 16).padding(.bottom, 14).transition(.swap)
-            } else {
-                let modes: [Mode] = [.tun, .system, .local]
-                Tabs(names: modes.map(\.rawValue), selected: modes.firstIndex(of: model.mode) ?? 0, width: 98) {
-                    i in model.prefs.mode = modes[i]
-                }.disabled(model.busy || model.panel != nil).padding(.bottom, 14).transition(.swap)
             }
             Line()
             if !model.otherServers.isEmpty {
@@ -128,7 +123,7 @@ struct QuickControls: View {
                     speed("Upload", latest.up)
                 }
             }.buttonStyle(Tap()).help("Connection details")
-            if model.mode == .local {
+            if !model.wholeMac {
                 HStack {
                     Text("HTTP & SOCKS5").foregroundStyle(p.muted)
                     Spacer()

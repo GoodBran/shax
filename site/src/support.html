@@ -2,7 +2,7 @@
 <p class="lead">You’ll need a Mac running macOS 15 or later and a subscription or server of your own.</p>
 <h2 id="install">Install or update</h2>
 <p><a href="{{download}}">Download Span {{version}}</a>, unzip it, and drag Span to Applications. Open it from there. The Universal app includes Mihomo and runs on Apple silicon and Intel. It’s signed with Developer ID and notarized by Apple.</p>
-<p><strong>Updating Span?</strong> Disconnect and quit it from the menu bar first, then replace the app in Applications. Your profiles and settings stay.</p>
+<p><strong>Updating Span?</strong> Disconnect and quit it from the menu bar first, then replace the app in Applications. Restart your Mac once so the new Network Helper takes over. Your profiles and settings stay.</p>
 <details>
   <summary>Verify your download</summary>
   <p>In Terminal, run <code>shasum -a 256 ~/Downloads/{{zip}}</code> and compare the result with this SHA-256 digest.</p>
@@ -13,11 +13,14 @@
   <li>Choose <strong>Add Link</strong> for an HTTPS subscription or a server link. <strong>Import File</strong> accepts a Clash YAML profile, Base64 subscription, or text list of links up to 8 MB.</li>
   <li>Choose <strong>Review</strong>, check the servers and locations, then <strong>Add Subscription</strong>. To manage profiles and refresh schedules, open <strong>Settings → Subscriptions</strong>.</li>
   <li>Pick a location and a server. <strong>Test Latency</strong> compares response times without changing your selection.</li>
-  <li>Press <strong>⌘1</strong> and choose <strong>Connect</strong>. New installations start disconnected with TUN selected. TUN is experimental and requires the Network Helper.</li>
+  <li>Press <strong>⌘1</strong> and choose <strong>Connect</strong>. The first time, Span asks you to set up its Network Helper, so it can cover your whole Mac.</li>
 </ol>
-<p>For individual apps without administrator approval, choose <strong>Local Proxy</strong> before connecting. Enter the HTTP or SOCKS5 address shown in Span in each app’s proxy settings.</p>
+<p>To use Span only in some apps, turn off <strong>Use Span for this whole Mac</strong> in <strong>Settings → Connection</strong>. This needs no administrator approval. Enter the local proxy address shown there, which accepts HTTP and SOCKS5, in each app’s proxy settings.</p>
+<h2 id="reconnect">Sleep, Wi-Fi changes and restarts</h2>
+<p>Span reconnects by itself when your Mac wakes, changes networks or loses the connection. Sharing comes back too, on the same network and for the devices you had allowed. If Span can’t reconnect within about 30 seconds, it tells you and keeps trying. Until it’s back, your traffic may not use the proxy.</p>
+<p>After your first connection, Span also opens when you log in and restores what was on. To change this, use <strong>Reconnect after a restart</strong> in <strong>Settings → Connection</strong>. If you disconnect yourself, Span stays disconnected.</p>
 <h2 id="helper">Network Helper</h2>
-<p>System Proxy sets HTTP, HTTPS, and SOCKS proxies for the active network. TUN and Gateway use a virtual interface and temporary DNS settings. All three modes share the same helper.</p>
+<p>The helper lets Span cover your whole Mac and share with other devices. While you’re connected, it uses a virtual network interface (TUN) and temporary DNS settings.</p>
 <ol>
   <li>Disconnect other VPNs and proxies. With Span in Applications, choose <strong>Connection → Network Helper… → Set Up</strong>.</li>
   <li>In <strong>System Settings → General → Login Items &amp; Extensions</strong>, allow Span to run in the background. Approve the change with a Mac administrator account.</li>
@@ -26,21 +29,22 @@
 <p>The helper stays registered across sessions. To remove it, disconnect and choose <strong>Connection → Network Helper… → Remove</strong>.</p>
 <h2 id="locations">Locations and rules</h2>
 <p>Span recognizes names, cities, codes, and flags in server labels. An unrecognized or conflicting label appears under <strong>Unassigned</strong>. Click the map button beside a server to set its location. <strong>Use Provider Label</strong> restores automatic matching. A label change affects the map only.</p>
-<p>While disconnected, open <strong>Settings → Rules</strong> to route a domain directly, through the proxy, or block it. The most specific matching suffix wins. <strong>Check a domain</strong> runs locally. <strong>Proxy All</strong> overrides the rules.</p>
-<p>To add many rules at once, choose <strong>Import List</strong> and use an HTTPS link or a file. Span reads Clash rule lists in YAML or text form, similar lists for Surge and Shadowrocket, and plain lists of domains or IP ranges. Each list has one route. Your own rules are checked first, then the lists from top to bottom, then any rules you turn on from a subscription. Changes to lists apply the next time you connect.</p>
+<p>Open <strong>Settings → Rules</strong> to route a domain directly, through the proxy, or block it. The most specific matching suffix wins. <strong>Check a domain</strong> runs locally. <strong>Proxy All</strong> overrides the rules.</p>
+<p>To add many rules at once, choose <strong>Import List</strong> and use an HTTPS link or a file. Span reads Clash rule lists in YAML or text form, similar lists for Surge and Shadowrocket, and plain lists of domains or IP ranges. Each list has one route. Your own rules are checked first, then the lists from top to bottom, then any rules you turn on from a subscription. Changes apply while you’re connected. Changing a rule, or adding or removing a list or subscription, can interrupt downloads in progress.</p>
 <h2 id="quick-controls">Quick Controls</h2>
 <p>Click Span in the menu bar to connect, see speeds, and switch locations. Two dots mean you’re disconnected, one joined shape means you’re connected, and a hollow dot means the connection was lost. Option-click to connect or disconnect. Right-click for more actions, including Quit. Closing the main window keeps Span running.</p>
-<p>With Span active, use <strong>⇧⌘M</strong> for Quick Controls, <strong>⌘K</strong> to connect or disconnect, <strong>⌘F</strong> to search, and <strong>⌘R</strong> to refresh subscriptions while disconnected.</p>
+<p>With Span active, use <strong>⇧⌘M</strong> for Quick Controls, <strong>⌘K</strong> to connect or disconnect, <strong>⌘F</strong> to search, and <strong>⌘R</strong> to refresh subscriptions.</p>
 <h2 id="gateway">Share with other devices</h2>
-<p>Gateway is experimental and IPv4 only. Use it on a trusted private network. IP addresses don’t authenticate devices. IPv6 and encrypted DNS can bypass the Mac.</p>
+<p>Sharing uses IPv4 only. Use it on a trusted private network. IP addresses don’t authenticate devices. IPv6 and encrypted DNS can bypass the Mac.</p>
 <ol>
-  <li>Save each device’s original network settings. Reserve the Mac’s IPv4 address on your router and keep the Mac awake.</li>
-  <li>Disconnect Span and open <strong>Share</strong>. Check the displayed network.</li>
-  <li>With <strong>Selected devices</strong>, reserve each device’s IPv4 address on the router and choose <strong>Choose → Add Device</strong>. Alternatively, <strong>All devices on this network</strong> allows anyone on the displayed subnet, including guests, to use Gateway. Switching back restores the saved list.</li>
-  <li>Choose <strong>Review Access</strong>, check who can connect, and choose <strong>Start Sharing</strong>.</li>
+  <li>Save each device’s original network settings. Reserve the Mac’s IPv4 address on your router. Span keeps the Mac awake while sharing, as long as its lid is open.</li>
+  <li>Open <strong>Share</strong> and check the displayed network. You can stay connected.</li>
+  <li>With <strong>Selected devices</strong>, reserve each device’s IPv4 address on the router and choose <strong>Choose → Add Device</strong>. Alternatively, <strong>All devices on this network</strong> allows anyone on the displayed subnet, including guests, to connect. Switching back restores the saved list.</li>
+  <li>Choose <strong>Review Access</strong>, check who can connect, and choose <strong>Start Sharing</strong>. If you’re connected, your Mac reconnects for a few seconds.</li>
   <li>After sharing starts, set both <strong>Router</strong> and <strong>DNS</strong> on each device to the address Span displays for this Mac. Keep the device’s own IP and subnet mask.</li>
   <li><strong>Restore the original router and DNS settings on each device before stopping sharing.</strong></li>
 </ol>
-<p>After an interrupted session, check <strong>System Settings → Network → your service → Details</strong> on the Mac. Restore your original proxy and DNS settings if needed. Remove only stale Span entries.</p>
+<p>To change who can connect while sharing, add, remove or switch devices, then choose <strong>Update Sharing</strong>. New devices have no access until then.</p>
+<p>After an interrupted session, check <strong>System Settings → Network → your service → Details</strong> on the Mac. Restore your original DNS settings if needed. Remove only stale Span entries.</p>
 <h2 id="help">Still need help?</h2>
-<p><a href="{{repo}}/issues">Open a GitHub issue</a> with your macOS version, connection mode, and steps to reproduce the problem. Issues are public. Keep subscription links, IP addresses, logs, and credentials private.</p>
+<p><a href="{{repo}}/issues">Open a GitHub issue</a> with your macOS version, whether Span covers the whole Mac, and steps to reproduce the problem. Issues are public. Keep subscription links, IP addresses, logs, and credentials private.</p>

@@ -106,7 +106,7 @@ struct AddSubscription: View {
                 }.keyboardShortcut(.cancelAction)
                 Action(
                     name: pending == nil ? "Review" : "Add Subscription", kind: .primary,
-                    enabled: valid && !model.locked
+                    enabled: valid && !model.busy
                 ) {
                     importing = Task { await save() }
                 }.keyboardShortcut(.defaultAction)

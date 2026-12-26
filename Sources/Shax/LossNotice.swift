@@ -16,7 +16,7 @@ enum LossNotice {
     static func post(_ reason: String) {
         let content = UNMutableNotificationContent()
         content.title = "Connection lost"
-        content.body = "Your apps aren’t using the proxy. \(reason)"
+        content.body = "Your apps aren’t using the proxy while Span keeps trying. \(reason)"
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }

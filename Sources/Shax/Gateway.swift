@@ -1,4 +1,3 @@
-import ShaxKit
 import SwiftUI
 
 struct GatewayView: View {
@@ -16,24 +15,35 @@ struct GatewayView: View {
             HStack(spacing: 12) {
                 Badge(symbol: device.symbol, size: 36)
                     .accessibilityHidden(true)
-                Text(device.name).lineLimit(1).truncationMode(.middle)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(device.name).lineLimit(1).truncationMode(.middle)
+                    if let note = pending(device) {
+                        Text(note).font(.system(size: 12)).foregroundStyle(p.muted).transition(.opacity)
+                    }
+                }.smoothly(Motion.page, pending(device))
                 Spacer(minLength: 0)
                 Text(device.id).monospacedDigit().foregroundStyle(.secondary).fixedSize()
                 Toggle("Allow \(device.name)", isOn: $device.allowed)
-                    .toggleStyle(.switch).labelsHidden().disabled(offline || newNetwork || model.locked)
+                    .toggleStyle(.switch).labelsHidden().disabled(offline || newNetwork)
                 Button("Remove \(device.name)", systemImage: "minus.circle") {
                     let id = device.id
                     model.prefs.devices.removeAll { $0.id == id }
                 }
                 .labelStyle(.iconOnly).buttonStyle(.borderless)
-                .foregroundStyle(.secondary).dimsWhenDisabled().disabled(model.locked)
+                .foregroundStyle(.secondary)
                 .help("Remove \(device.name)")
             }.frame(minHeight: 58)
             Divider().padding(.leading, 33)
         }
         Button("Add Device", systemImage: "plus") { model.panel = .addDevice }
             .buttonStyle(.borderless).foregroundStyle(.tint).dimsWhenDisabled().frame(minHeight: 58)
-            .disabled(model.locked || offline || newNetwork || model.prefs.devices.count >= 64)
+            .disabled(offline || newNetwork || model.prefs.devices.count >= 64)
+    }
+
+    /// What a switch means until the running session takes it up.
+    private func pending(_ device: Device) -> String? {
+        guard model.sharing, device.allowed != model.isAllowed(device.id) else { return nil }
+        return device.allowed ? "Not allowed yet" : "Allowed until you update"
     }
 
     var body: some View {
@@ -60,10 +70,11 @@ struct GatewayView: View {
             model.gatewayStep = .access
             model.readNetwork()
         }
-        .confirmStopSharing(model, when: $confirmEnd)
+        .onChange(of: model.sharing) { model.gatewayStep = .access }
+        .confirmStopSharing(model, disconnecting: false, when: $confirmEnd)
         .alert("Remove all devices?", isPresented: $confirmClear) {
             Button("Cancel", role: .cancel) {}
-            Button("Remove All", role: .destructive) { if !model.locked { model.prefs.devices.removeAll() } }
+            Button("Remove All", role: .destructive) { model.prefs.devices.removeAll() }
         } message: {
             Text("Add them again if you return to the previous network.")
         }
@@ -83,9 +94,9 @@ struct GatewayView: View {
                     Spacer(minLength: 0)
                 }
             }.buttonStyle(Tap()).accessibilityAddTraits(model.allowAllDevices == all ? .isSelected : [])
-                .disabled(model.locked || offline)
+                .disabled(model.busy || offline)
             if !all {
-                Action(name: "Choose", kind: .text, enabled: !model.locked && !offline) {
+                Action(name: "Choose", kind: .text, enabled: !model.busy && !offline) {
                     model.allowAllDevices = false
                     model.gatewayStep = .devices
                 }
@@ -105,10 +116,14 @@ struct GatewayView: View {
             ? "Choose at least one device." : "\(count) saved address\(count == 1 ? "" : "es") on this network"
     }
     private var hint: String {
-        if model.connected { return "Disconnect before changing access or starting Gateway." }
         if offline { return "Connect to a private Wi-Fi or Ethernet network, then refresh the address." }
+        if model.connected { return "Starting to share reconnects this Mac for a few seconds." }
         if model.allowAllDevices { return "Your saved device list stays available when you switch back." }
         return "Reserve the selected IP addresses on your router before sharing."
+    }
+
+    private var ready: Bool {
+        !offline && !model.busy && model.gatewayAccess != .off && model.canToggleConnection
     }
 
     private var access: some View {
@@ -138,29 +153,28 @@ struct GatewayView: View {
                         ? "Includes guests on the same subnet."
                         : "Includes guests on \(model.link?.subnetCIDR ?? "this network").")
             }
-            Label(hint, systemImage: model.connected ? "lock.fill" : "info.circle")
+            Label(hint, systemImage: "info.circle")
                 .foregroundStyle(p.muted).font(.system(size: 13)).padding(.top, 14)
             Spacer(minLength: 14)
             HStack(spacing: 10) {
                 Text(network).foregroundStyle(p.muted)
                 SymbolButton(symbol: "arrow.clockwise", label: "Refresh address", size: 13, action: model.readNetwork)
-                    .dimsWhenDisabled().disabled(model.locked)
+                    .dimsWhenDisabled().disabled(model.busy)
                 Spacer()
                 Action(name: "Cancel", perform: model.back)
-                if model.connected {
-                    Action(name: "Disconnect to Edit", kind: .primary, enabled: !model.busy) {
-                        model.setConnected(false)
-                    }
-                } else {
-                    Action(
-                        name: "Review Access", kind: .primary,
-                        enabled: !offline && !model.busy && model.gatewayAccess != .off && model.canToggleConnection
-                    ) {
-                        model.readNetwork()
-                        if model.gatewayAccess != .off { model.gatewayStep = .review }
-                    }
+                Action(name: "Review Access", kind: .primary, enabled: ready) {
+                    model.readNetwork()
+                    if model.gatewayAccess != .off { model.gatewayStep = .review }
                 }
             }
+        }
+    }
+
+    private var otherNetwork: some View {
+        HStack {
+            FieldHint(text: "Reconnect to the previous network or remove its devices to set up this one.")
+            Spacer()
+            Button("Remove All") { confirmClear = true }
         }
     }
 
@@ -169,13 +183,7 @@ struct GatewayView: View {
             Headline(
                 title: "Choose devices",
                 sub: "Use each device’s reserved IPv4 address. An address alone can’t verify identity.")
-            if newNetwork {
-                HStack {
-                    FieldHint(text: "Reconnect to the previous network or remove its devices to set up this one.")
-                    Spacer()
-                    Button("Remove All") { confirmClear = true }.disabled(model.locked)
-                }
-            }
+            if newNetwork { otherNetwork }
             ScrollView { RowGroup { deviceList } }.scrollBounceBehavior(.basedOnSize)
             HStack {
                 Text("\(model.clients.count) of \(model.prefs.devices.count) selected").foregroundStyle(p.muted)
@@ -188,7 +196,12 @@ struct GatewayView: View {
     private var review: some View {
         VStack(alignment: .leading, spacing: 15) {
             Headline(
-                title: "Ready to share?", sub: "Gateway uses TUN while sharing. Span keeps your saved connection mode.")
+                title: "Ready to share?",
+                sub: model.connected
+                    ? "Starting to share reconnects this Mac for a few seconds."
+                    : model.prefs.wholeMac
+                        ? "This Mac and the devices you allow will use the same connection."
+                        : "Until you stop sharing, Span covers this whole Mac too.")
             RowGroup {
                 Detail(
                     name: "Location",
@@ -208,7 +221,7 @@ struct GatewayView: View {
                         Spacer()
                         ScrollView(.horizontal) {
                             Text(model.clients.joined(separator: ", ")).foregroundStyle(p.muted).textSelection(.enabled)
-                        }.fixedSize(horizontal: false, vertical: true)
+                        }.defaultScrollAnchor(.trailing).fixedSize(horizontal: false, vertical: true)
                     }.frame(height: 46)
                 }
             }
@@ -223,7 +236,7 @@ struct GatewayView: View {
                     Text(
                         model.isDemo
                             ? "Simulated network only. Leave your device settings unchanged."
-                            : "Use a trusted network. Keep this Mac awake. Span sets DNS, enables IPv4 forwarding and adds temporary firewall rules. IPv6 can bypass this Mac."
+                            : "Use a trusted network. This Mac stays awake while its lid is open. Span sets DNS, enables IPv4 forwarding and adds temporary firewall rules. IPv6 can bypass this Mac."
                     )
                     .foregroundStyle(p.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                 }
@@ -234,59 +247,85 @@ struct GatewayView: View {
                 Spacer()
                 Action(name: "Cancel") { model.page = .connection }
                 Action(
-                    name: model.operation ?? "Start Sharing", kind: .primary,
-                    enabled: model.canToggleConnection && !model.busy && !model.connected
-                        && model.gatewayAccess != .off && !offline
-                ) {
-                    model.setConnected(true, share: true)
-                }
+                    name: model.operation ?? "Start Sharing", kind: .primary, enabled: ready, perform: model.share)
             }
         }.padding(.top, 9)
     }
 
+    /// Everything stays editable here. Nothing changes for the devices until Update Sharing.
     private var active: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
-                        MergeMark(state: .connected, size: 30)
-                        Text("Sharing via \(Regions.name(model.regionCode))").font(.system(size: 26, weight: .semibold))
+                        MergeMark(state: model.linkState, size: 30)
+                        Text("Sharing \(Regions.name(model.regionCode))").font(.system(size: 26, weight: .semibold))
                             .tracking(-0.55).lineLimit(1).minimumScaleFactor(0.75)
                     }
                     Text(model.gatewayStatus).foregroundStyle(p.muted).font(.system(size: 15))
+                        .contentTransition(.opacity).smoothly(Motion.page, model.gatewayStatus)
                 }
                 Spacer()
                 SharingArt(code: model.regionCode)
-            }.frame(height: 119)
-            Text(model.isDemo ? "Simulated devices" : "On each device").font(.system(size: 17, weight: .semibold))
-                .padding(.top, 22).padding(.bottom, 7)
-            Text(
-                model.isDemo
-                    ? "These are sample addresses. Leave your device settings unchanged."
-                    : "Set both fields to this Mac’s address. Keep the device’s own IP and subnet mask."
-            )
-            .foregroundStyle(p.muted).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 14) {
-                ForEach(["Router", "DNS Server"], id: \.self) { name in
-                    VStack(alignment: .leading, spacing: 9) {
-                        Label(name, systemImage: name == "Router" ? "wifi.router" : "network")
-                            .font(.system(size: 14, weight: .medium)).foregroundStyle(p.accent)
-                        Text(model.address).font(.system(size: 27, weight: .semibold, design: .rounded))
-                            .monospacedDigit().textSelection(.enabled).lineLimit(1).minimumScaleFactor(0.8)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(19).paper()
-                }
-            }.padding(.vertical, 19)
-            if !model.isDemo {
-                Label("Restore both settings on each device before you stop sharing.", systemImage: "info.circle")
-                    .font(.system(size: 13)).foregroundStyle(p.muted)
-            }
-            Spacer(minLength: 14)
+            }.frame(height: 110)
+            RowGroup {
+                HStack(spacing: 11) {
+                    Image(systemName: "wifi.router").frame(width: 20).foregroundStyle(p.accent)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Router and DNS Server")
+                        Text(
+                            model.isDemo
+                                ? "A sample address. Leave your device settings unchanged."
+                                : "Set both on each device. Keep its own IP and subnet mask."
+                        ).font(.system(size: 12.5)).foregroundStyle(p.muted)
+                    }
+                    Spacer()
+                    CopyAddress(address: model.address)
+                }.frame(height: 58)
+            }.padding(.top, 12)
             HStack {
-                Text(network).foregroundStyle(p.muted)
+                Text("Who can connect?").font(.system(size: 16, weight: .semibold))
+                Spacer()
+                Tabs(names: ["Selected devices", "All devices"], selected: model.allowAllDevices ? 1 : 0) {
+                    model.allowAllDevices = $0 == 1
+                }.disabled(model.busy)
+            }.padding(.top, 18).padding(.bottom, 11)
+            if model.allowAllDevices {
+                RowGroup {
+                    Detail(
+                        name: "All devices on this network", value: model.link?.subnetCIDR ?? "", symbol: "person.2",
+                        height: 58)
+                }
+                Label("Guests on this network can use the connection too.", systemImage: "exclamationmark.triangle")
+                    .font(.system(size: 13)).foregroundStyle(p.muted).padding(.top, 11)
+                Spacer(minLength: 0)
+            } else {
+                if newNetwork { otherNetwork.padding(.bottom, 11) }
+                ScrollView { RowGroup { deviceList }.padding(1) }.scrollBounceBehavior(.basedOnSize).padding(-1)
+                    .smoothly(Motion.settle, model.prefs.devices.map(\.id))
+            }
+            HStack {
+                Text(footnote).font(.system(size: 13)).foregroundStyle(p.muted).lineLimit(2)
+                    .contentTransition(.opacity)
                 Spacer()
                 if !model.isDemo { Action(name: "Setup Guide", kind: .text) { model.panel = .deviceSetup } }
-                Action(name: "Stop Sharing", kind: .strong, enabled: !model.busy) { confirmEnd = true }
-            }
+                Action(name: "Stop Sharing", enabled: !model.busy) { confirmEnd = true }
+                if model.accessChanged || model.reconnecting {
+                    Action(
+                        name: model.reconnecting ? "Reconnecting…" : "Update Sharing", kind: .primary,
+                        enabled: !model.busy && model.gatewayAccess != .off, perform: model.share
+                    ).transition(.opacity)
+                }
+            }.padding(.top, 16).smoothly(Motion.page, model.accessChanged)
         }
+    }
+
+    private var footnote: String {
+        if model.reconnecting { return "This Mac reconnects to the same server." }
+        if model.accessChanged {
+            return model.gatewayAccess == .off
+                ? "Allow at least one device, or stop sharing." : "Applies after a short reconnect"
+        }
+        return "This Mac stays awake while it shares. Keep its lid open."
     }
 }

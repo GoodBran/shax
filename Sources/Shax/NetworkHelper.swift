@@ -2,7 +2,7 @@ import ServiceManagement
 import ShaxKit
 import SwiftUI
 
-/// Opening the app and using Local Proxy never register a background service.
+/// Opening the app and using only the local proxy never register a background service.
 @MainActor
 enum NetworkHelper {
     static let service = SMAppService.daemon(plistName: HelperService.plist)
@@ -60,7 +60,7 @@ struct NetworkHelperSheet: View {
             }.padding(.top, 5)
             Text(verified ? "Network Helper is ready" : "Set up Network Helper")
                 .font(.system(size: 26, weight: .semibold)).tracking(-0.55)
-            Text("TUN, System Proxy and Gateway use the helper to change network settings while connected.")
+            Text("Span needs it to cover your whole Mac and to share with other devices. It changes network settings only while you’re connected.")
                 .lineSpacing(3).multilineTextAlignment(.center).foregroundStyle(p.muted).frame(width: 426)
             if !verified && status != .enabled {
                 RowGroup {
@@ -72,24 +72,26 @@ struct NetworkHelperSheet: View {
             if busy { ProgressView("Checking helper…").controlSize(.small) }
             HStack(spacing: 12) {
                 if status == .enabled || status == .requiresApproval {
-                    Action(name: "Remove Helper", enabled: !busy && !model.locked) { confirmingRemoval = true }
+                    Action(name: "Remove Helper", enabled: !busy && !model.busy && !model.connected) { confirmingRemoval = true }
                 }
                 if verified {
                     Action(name: "Done", kind: .primary, wide: 100) { dismiss() }.keyboardShortcut(.defaultAction)
                 } else {
                     Action(name: "Later") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Action(name: actionTitle, kind: .primary, enabled: !busy && !model.locked) {
+                    Action(name: actionTitle, kind: .primary, enabled: !busy && !model.busy) {
                         Task { await setUp() }
                     }.keyboardShortcut(.defaultAction)
                 }
             }
-            Text("Setup leaves your connection unchanged.").font(.system(size: 12.5)).foregroundStyle(p.muted)
+            Text(
+                model.connected && status == .enabled
+                    ? "Disconnect before removing the helper." : "Setup leaves your connection unchanged.").font(.system(size: 12.5)).foregroundStyle(p.muted)
         }.spanSheet()
             .alert("Remove the network helper?", isPresented: $confirmingRemoval) {
                 Button("Remove", role: .destructive) { Task { await remove() } }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("You’ll need to set it up again to use TUN, System Proxy or Gateway.")
+                Text("You’ll need to set it up again to use Span for this whole Mac or to share it.")
             }
             .task {
                 if status == .enabled { await verify() }

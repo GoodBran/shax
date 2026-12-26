@@ -11,15 +11,16 @@ extension AppModel {
     var linkNote: String {
         switch linkState {
         case .disconnected:
-            hasEngine ? (busy ? selected?.city ?? "—" : "Ready to connect this Mac") : "Span can’t find its engine"
-        case .connecting: "Reaching \(selected?.city ?? "—")"
+            hasEngine ? (busy ? selected?.city ?? "—" : wholeMac ? "Ready to connect this Mac" : "Ready for the apps you set up") : "Span can’t find its engine"
+        case .connecting:
+            waitingForNetwork ? "Span reconnects as soon as there is one" : "Reaching \(selected?.city ?? "—")"
         case .connected:
             "\(selected?.delayText ?? "—")  ·  ↓ \(Rates.speed(rates.last?.down ?? 0))  ·  ↑ \(Rates.speed(rates.last?.up ?? 0))"
         case .lost: Self.lossNote
         }
     }
     /// Only starting a connection asks for attention. Ending one stays quiet.
-    var toggleKind: Action.Kind { connecting || (connected && loss == nil) ? .secondary : .primary }
+    var toggleKind: Action.Kind { connecting || recovering || (connected && loss == nil) ? .secondary : .primary }
     func browse(_ code: String? = nil) {
         page = .servers
         browsingCode = code
@@ -56,7 +57,7 @@ struct ConnectionView: View {
                 model.page = .settings
             }.padding(.trailing, 19).padding(.top, 12)
         }
-        .confirmStopSharing(model, when: $confirmDisconnect)
+        .confirmStopSharing(model, disconnecting: true, when: $confirmDisconnect)
     }
 
     private func hero(_ w: CGFloat, _ h: CGFloat) -> some View {
@@ -120,7 +121,7 @@ struct ConnectionView: View {
                 model.page = .gateway
             }
             Action(
-                name: model.toggleTitle, kind: model.toggleKind, wide: model.sharing ? 142 : 124, height: 40,
+                name: model.toggleTitle, kind: model.toggleKind, wide: 124, height: 40,
                 enabled: model.canToggleConnection
             ) {
                 if model.sharing { confirmDisconnect = true } else { model.toggleConnection() }

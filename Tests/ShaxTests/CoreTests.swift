@@ -195,9 +195,9 @@ struct EngineTests {
         defer { model.shutdown() }
         try await model.add(profile)
         #expect(model.page == .servers && model.selected?.city == "One")
-        #expect(model.prefs.mode == .tun && !model.connected)
+        #expect(model.prefs.wholeMac && !model.connected)
         // Exercise the real loopback listener without asking for system network access.
-        model.prefs.mode = .local
+        model.prefs.wholeMac = false
         let port = try freePort()
         model.prefs.port = port
         model.prefs.defaultPath = .direct
@@ -215,7 +215,7 @@ struct EngineTests {
         #expect(!model.connected && !Loopback.socksHandshake(port))
         let reopened = AppModel(vault: vault)
         #expect(!reopened.connected && reopened.prefs.port == port && reopened.selected?.city == "One")
-        #expect(reopened.prefs.mode == .local && reopened.selectedFeed?.name == "Local testing")
+        #expect(!reopened.prefs.wholeMac && reopened.selectedFeed?.name == "Local testing")
         let core = Core()
         let nodes = try await core.launch(reopened.prefs)
         let delays = try await core.latencies(target: url)
@@ -278,8 +278,8 @@ struct EngineTests {
         // Replace only the HTTPS download. Parse both feeds and persist them as in a real refresh.
         let payload = Data("trojan://fixture@127.0.0.1:28443?sni=example.org#Updated".utf8)
         model.refresh(model.prefs.feeds) { _ in payload }
-        for _ in 0..<200 where model.busy { try await Task.sleep(for: .milliseconds(50)) }
-        try #require(!model.busy && model.problem == nil)
+        for _ in 0..<200 where !model.refreshingFeeds.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(model.refreshingFeeds.isEmpty && model.problem == nil)
         #expect(lookups == 1)
         let saved = try Vault(location: file, key: key).read()
         #expect(saved.servers.map(\.city) == ["Updated", "Updated"])
@@ -316,7 +316,7 @@ struct EngineTests {
         #expect(Subscription.displayName(" \n", fallback: "Local Routes") == "Local Routes")
         try await model.add(Subscription(name: name, payload: payload, refresh: .manual))
         let feed = try #require(model.selectedFeed)
-        #expect(feed.name == "Travel" && model.prefs.mode == .tun && !model.connected)
+        #expect(feed.name == "Travel" && model.prefs.wholeMac && !model.connected)
         model.renameSubscription(feed.id, to: "Weekend")
         #expect(model.selectedFeed?.name == "Weekend")
         #expect(model.selected?.id == feed.servers.first?.id)
@@ -342,7 +342,7 @@ struct EngineTests {
 
     @Test func tunnelConfigurationPassesMihomoValidationWithoutActivation() throws {
         let req = NetworkRequest(
-            id: UUID(), appPID: 10, corePID: 11, mode: .tun, port: 17890, link: homeLAN, gateway: .selected(["192.168.2.31"]))
+            id: UUID(), appPID: 10, corePID: 11, port: 17890, link: homeLAN, gateway: .selected(["192.168.2.31"]))
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }

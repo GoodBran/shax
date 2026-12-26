@@ -80,7 +80,7 @@ struct AddPrompt: View {
                     Action(name: "Add Link", symbol: "link", kind: .primary, wide: 136) {
                         model.panel = .addSubscription
                     }
-                }.disabled(model.locked || model.isDemo).padding(.top, home ? 38 : 22)
+                }.disabled(model.busy || model.isDemo).padding(.top, home ? 38 : 22)
             } else {
                 EngineNotice().padding(.top, 22)
             }

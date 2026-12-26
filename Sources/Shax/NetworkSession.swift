@@ -74,9 +74,9 @@ final class NetworkSession: @unchecked Sendable {
         throw Problem("The network helper didn’t respond. Check Connection → Network Helper.")
     }
 
-    func start(_ request: NetworkRequest) async throws {
+    func start(_ request: NetworkRequest, on link: Link? = .current()) async throws {
         try await check()
-        try request.validate(current: Link.current())
+        try request.validate(current: link)
         try await begin(request)
     }
 

@@ -50,7 +50,7 @@ struct SpanApp: App {
                     model.panel = .addSubscription
                 }
                 .keyboardShortcut("n")
-                .disabled(model.isDemo || model.locked || model.panel != nil || !model.hasEngine)
+                .disabled(model.isDemo || model.busy || model.panel != nil || !model.hasEngine)
             }
             CommandGroup(replacing: .help) {
                 Link("Span Help", destination: URL(string: "https://span.goodbran.com/support/")!)
@@ -64,7 +64,7 @@ struct SpanApp: App {
                         openWindow(id: "main")
                         model.panel = .networkHelper
                     }
-                    .disabled(model.locked || model.panel != nil)
+                    .disabled(model.busy || model.panel != nil)
                 }
                 Divider()
                 Button("Test Latency") { model.testLatency() }

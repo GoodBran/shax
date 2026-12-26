@@ -112,7 +112,7 @@ import Testing
 @Test @MainActor func demoExercisesEveryTrayStateWithoutNetworkChanges() async throws {
     let model = AppModel.demo()
     defer { model.shutdown() }
-    #expect(model.isDemo && model.connected && model.prefs.mode == .tun && model.rates.count == 60)
+    #expect(model.isDemo && model.connected && model.prefs.wholeMac && model.rates.count == 60)
     model.pick(model.servers[2].id)
     #expect(model.selected?.city == "Singapore")
     model.testLatency()
@@ -123,13 +123,13 @@ import Testing
     model.renameSubscription(original.id, to: "Vacation")
     #expect(model.connected && model.started == start)
     #expect(model.selectedFeed?.name == "Vacation" && model.selected?.city == "Singapore")
-    for mode in Mode.allCases {
+    for whole in [true, false] {
         model.setConnected(false)
         while model.busy { await Task.yield() }
         #expect(!model.connected && model.rates.isEmpty && model.menuStatus == "Disconnected")
-        model.prefs.mode = mode
+        model.prefs.wholeMac = whole
         model.setConnected(true)
-        #expect(model.menuStatus == (mode == .local ? "Listening" : "Connected"))
+        #expect(model.menuStatus == (whole ? "Connected" : "Local proxy on"))
     }
     model.setConnected(false)
     while model.busy { await Task.yield() }

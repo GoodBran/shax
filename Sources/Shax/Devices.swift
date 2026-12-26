@@ -32,14 +32,14 @@ struct AddDevice: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Add") {
-                    guard valid, !model.locked, !model.allowAllDevices, model.prefs.devices.count < 64,
+                    guard valid, !model.allowAllDevices, model.prefs.devices.count < 64,
                         model.prefs.devices.isEmpty || model.prefs.deviceNetwork == model.link
                     else { return }
                     model.prefs.deviceNetwork = model.link
                     model.prefs.devices.append(
                         Device(name: Subscription.displayName(name, fallback: "Device"), id: address))
                     dismiss()
-                }.disabled(!valid || model.locked).keyboardShortcut(.defaultAction)
+                }.disabled(!valid).keyboardShortcut(.defaultAction)
             }
         }.padding(24).frame(width: 420)
     }
@@ -54,11 +54,11 @@ struct SetupGuide: View {
             SharingArt(code: model.regionCode).frame(maxWidth: .infinity)
             step(
                 1, "Reserve this Mac’s address",
-                "Reserve this Mac’s IP on your router and keep it awake. For individual access, reserve the device’s IP too."
+                "Reserve this Mac’s IP on your router and keep its lid open. For individual access, reserve the device’s IP too."
             )
             step(
-                2, "Start Gateway",
-                "Add the device or allow all devices on a trusted network. Then turn on sharing.")
+                2, "Start sharing",
+                "Add the device or allow all devices on a trusted network. Then start sharing.")
             step(
                 3, "Set Router and DNS",
                 "Once sharing starts, enter this Mac’s address in both fields. Keep the device’s IP and subnet mask.")
@@ -68,7 +68,7 @@ struct SetupGuide: View {
             } else {
                 FieldHint(text: "Connect this Mac to a private Wi-Fi or Ethernet network first.")
             }
-            FieldHint(text: "Restore the original settings before stopping Gateway. IPv6 can bypass this Mac.")
+            FieldHint(text: "Restore the original settings before you stop sharing. IPv6 can bypass this Mac.")
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)

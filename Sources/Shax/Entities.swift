@@ -165,6 +165,11 @@ enum Panel: Identifiable, Hashable {
     var id: Self { self }
 }
 
+/// The devices that were let in, and the network that was for.
+struct Resume: Codable, Equatable, Sendable {
+    var access: GatewayAccess, link: Link?, signature: String?
+}
+
 struct Preferences: Codable, Sendable {
     var feeds: [Subscription] = []
     var preferredID: String?
@@ -174,7 +179,15 @@ struct Preferences: Codable, Sendable {
     private(set) var homeOrder: [String]?
     var regionOverrides: [String: String]?
     var favorites: Set<String>?
-    var mode: Mode = .tun
+    /// Earlier versions saved the name of one of three modes here. All but the local one covered the whole Mac.
+    private var mode = "TUN"
+    /// Off, only apps pointed at the local proxy use Span.
+    var wholeMac: Bool {
+        get { mode != "Local Proxy" }
+        set { mode = newValue ? "TUN" : "Local Proxy" }
+    }
+    /// What to bring back after an interruption or a restart. Empty once someone disconnects.
+    var resume: Resume?
     var port = 17890
     var policy: Policy = .rules
     var devices: [Device] = []

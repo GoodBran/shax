@@ -129,15 +129,21 @@ extension View {
     /// Apply before `.disabled`, which sets the state this reads.
     func dimsWhenDisabled() -> some View { modifier(DimmedWhenDisabled()) }
 
-    @MainActor func confirmStopSharing(_ model: AppModel, when presented: Binding<Bool>) -> some View {
-        alert(model.isDemo ? "Stop simulated Gateway?" : "Stop Gateway and disconnect?", isPresented: presented) {
+    /// Stopping keeps this Mac connected, unless someone asked to disconnect it as well.
+    @MainActor func confirmStopSharing(
+        _ model: AppModel, disconnecting: Bool, when presented: Binding<Bool>
+    ) -> some View {
+        alert(disconnecting ? "Stop sharing and disconnect?" : "Stop sharing?", isPresented: presented) {
             Button("Cancel", role: .cancel) {}
-            Button("Stop Sharing", role: .destructive) { model.setConnected(false) }
+            Button(disconnecting ? "Disconnect" : "Stop Sharing", role: .destructive) {
+                if disconnecting { model.setConnected(false) } else { model.stopSharing() }
+            }
         } message: {
             Text(
                 model.isDemo
-                    ? "This only ends the demo session."
-                    : "Restore each device’s router and DNS settings before disconnecting.")
+                    ? "This only changes the demo."
+                    : "Restore each device’s router and DNS settings first."
+                        + (disconnecting ? "" : " This Mac reconnects for itself in a few seconds."))
         }
     }
 }

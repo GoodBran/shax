@@ -141,6 +141,14 @@ extension Subscription {
         }
     }
 
+    /// Take the servers of a newer copy, and keep every choice made about this one.
+    mutating func take(_ newer: Subscription) {
+        payload = newer.payload
+        provided = newer.provided
+        updated = newer.updated
+        arrange()
+    }
+
     /// Servers the engine leaves out, by the provider's name.
     var hiddenNames: Set<String> {
         let shown = Set(servers.map(\.id))

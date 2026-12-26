@@ -1,10 +1,9 @@
-import ShaxKit
 import SwiftUI
 
 struct PreferencesView: View {
     @Bindable var model: AppModel
-    @State private var confirm = false
     @State private var editingPort = false
+    @State private var restores = LoginItem.enabled
     @Environment(\.colorScheme) private var scheme
     private var p: Paint { Paint(scheme) }
     private let tabs: [Page] = [.settings, .subscriptions, .rules]
@@ -30,37 +29,25 @@ struct PreferencesView: View {
                 default: connection
                 }
             }.onChange(of: tab, initial: true) { lastTab = tab }
-            if model.connected {
-                HStack {
-                    Label(
-                        model.sharing
-                            ? "Stop sharing to edit network settings." : "Disconnect to edit network settings.",
-                        systemImage: "lock.fill"
-                    )
-                    .foregroundStyle(p.muted).font(.system(size: 13))
-                    Spacer()
-                    Action(name: model.toggleTitle, kind: .text, enabled: !model.busy) {
-                        if model.sharing { confirm = true } else { model.setConnected(false) }
-                    }
-                }.frame(maxWidth: 720).padding(.horizontal, 39).padding(.bottom, 13)
-            }
-        }.confirmStopSharing(model, when: $confirm)
+        }
     }
 
     private var connection: some View {
         @Bindable var options = model.menuOptions
         return Pane {
-            Text("Proxy mode").font(.system(size: 17, weight: .semibold))
             RowGroup {
-                mode(.tun, "shield", "Route this Mac through a virtual interface. Disconnect other VPNs first.")
-                Line().padding(.leading, 51)
-                mode(.system, "network", "Use the proxy for apps that follow macOS network settings.")
-                Line().padding(.leading, 51)
-                mode(
-                    .local, "point.3.connected.trianglepath.dotted",
-                    "Only use the proxy in apps you configure yourself.")
-            }.smoothly(Motion.page, model.mode)
-            RowGroup {
+                Toggle(isOn: Binding(get: { model.sharing || model.prefs.wholeMac }, set: { model.setWholeMac($0) })) {
+                    HStack(spacing: 11) {
+                        Image(systemName: "laptopcomputer").frame(width: 20).foregroundStyle(p.muted)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Use Span for this whole Mac")
+                            Text(coverage).font(.system(size: 13)).foregroundStyle(p.muted)
+                                .contentTransition(.opacity).smoothly(Motion.page, coverage)
+                        }
+                        Spacer()
+                    }
+                }.toggleStyle(.switch).disabled(model.busy || model.sharing).frame(height: 68)
+                Line()
                 Button {
                     model.panel = .networkHelper
                 } label: {
@@ -71,17 +58,17 @@ struct PreferencesView: View {
                             symbol: "shield", height: 47)
                         if !model.isDemo { NextArrow() }
                     }
-                }.buttonStyle(Tap()).disabled(model.locked || model.isDemo)
+                }.buttonStyle(Tap()).disabled(model.busy || model.isDemo)
                 Line()
                 HStack(spacing: 11) {
                     Image(systemName: "network").frame(width: 20).foregroundStyle(p.muted)
-                    Text("Local proxy port")
+                    Text("Local proxy")
                     Spacer()
                     CopyAddress(address: model.localAddress)
                     SymbolButton(symbol: "pencil", label: "Edit port", size: 13, background: p.wash) {
                         editingPort = true
                     }
-                    .dimsWhenDisabled().disabled(model.locked)
+                    .dimsWhenDisabled().disabled(model.busy)
                     .popover(isPresented: $editingPort) { PortEditor(model: model) }
                 }.frame(height: 47)
                 Line()
@@ -92,27 +79,33 @@ struct PreferencesView: View {
                         Spacer()
                     }
                 }.toggleStyle(.switch).frame(height: 47)
+                Line()
+                Toggle(isOn: Binding(get: { restores }, set: { restore($0) })) {
+                    HStack(spacing: 11) {
+                        Image(systemName: "arrow.clockwise").frame(width: 20).foregroundStyle(p.muted)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Reconnect after a restart")
+                            Text("Opens Span when you log in and brings back your connection and sharing")
+                                .font(.system(size: 13)).foregroundStyle(p.muted)
+                        }
+                        Spacer()
+                    }
+                }.toggleStyle(.switch).frame(height: 68).disabled(!LoginItem.available)
             }
+            .onAppear { restores = LoginItem.enabled }
             if !model.hasEngine { EngineNotice() }
         }
     }
 
-    private func mode(_ mode: Mode, _ icon: String, _ note: String) -> some View {
-        let active = model.mode == mode
-        return Button {
-            model.prefs.mode = mode
-        } label: {
-            HStack(spacing: 14) {
-                Badge(symbol: icon, color: active ? p.accent : p.muted, size: 37)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(mode.rawValue).font(.system(size: 15, weight: .medium))
-                    Text(note).font(.system(size: 13)).foregroundStyle(p.muted).fixedSize(
-                        horizontal: false, vertical: true)
-                }
-                Spacer()
-                Choice(selected: active)
-            }.frame(minHeight: 63)
-        }.buttonStyle(Tap()).disabled(model.locked).accessibilityAddTraits(active ? .isSelected : []).help(
-            mode.explanation)
+    private func restore(_ on: Bool) {
+        do { try LoginItem.set(on) } catch { model.report(error) }
+        restores = LoginItem.enabled
+    }
+
+    private var coverage: String {
+        if model.reconnecting { return "Reconnecting to the same server…" }
+        if model.sharing { return "Always on while sharing" }
+        return model.prefs.wholeMac
+            ? "Turn off to use it only in apps you set up" : "Only apps you set up use the local proxy"
     }
 }

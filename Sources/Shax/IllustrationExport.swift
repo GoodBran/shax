@@ -103,10 +103,18 @@
             model.page = .connection
             try await capture(window, as: "Welcome" + suffix)
             model.prefs = exampleProfiles
-            model.prefs.mode = .tun
+            model.prefs.wholeMac = true
             for index in [4, 3, 2, 0] { model.prefs.rememberServer(model.servers[index].id) }
             try await capture(window, as: "Ready" + suffix)
             try await panel(model, "PanelReady" + suffix, scheme)
+            if !forWebsite {
+                model.showExampleRecovery(true)
+                try await capture(window, as: "Recovering" + suffix)
+                try await panel(model, "PanelRecovering" + suffix, scheme)
+                model.showExampleRecovery(true, waiting: true)
+                try await capture(window, as: "Waiting" + suffix)
+                model.showExampleRecovery(false)
+            }
             model.showExampleLoss("The network session stopped.")
             try await capture(window, as: "Lost" + suffix)
             try await panel(model, "PanelLost" + suffix, scheme)
@@ -119,12 +127,25 @@
             model.browse("JP")
             try await capture(window, as: "Servers" + suffix)
             model.showExampleSession([])
-            model.prefs.mode = .local
             for page in Page.allCases.dropFirst(2) {
                 model.page = page
                 try await capture(window, as: page.rawValue + suffix)
             }
-            guard forWebsite else { return }
+            guard forWebsite else {
+                model.showExampleSession(exampleTraffic)
+                model.page = .gateway
+                try await capture(window, as: "Share" + suffix)
+                model.gatewayStep = .review
+                try await capture(window, as: "Review" + suffix)
+                model.showExampleSharing(model.prefs.devices.map(\.id).dropLast())
+                try await capture(window, as: "Sharing" + suffix)
+                model.allowAllDevices = true
+                try await capture(window, as: "SharingAll" + suffix)
+                model.allowAllDevices = false
+                model.showExampleSharing([])
+                model.showExampleSession([])
+                return
+            }
             for code in ["JP", "SG", "HK", "US", "GB", "DE"] {
                 let map = MapArea(code: code, w: 1280, h: 720, large: true, fog: false).environment(\.colorScheme, scheme)
                 try render(map, scale: 2, to: siteArt.appending(path: "Map-\(code)\(suffix).png"))

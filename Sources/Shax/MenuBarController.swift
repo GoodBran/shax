@@ -18,6 +18,10 @@ final class ShaxDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCen
     func applicationDidFinishLaunching(_ notification: Notification) {
         launched = true
         install?()
+        if LoginItem.opened {
+            // Back in the menu bar after a restart, without a window in the way.
+            DispatchQueue.main.async { NSApp.windows.filter(\.canBecomeMain).forEach { $0.close() } }
+        }
     }
 
     private func installMenuBar(model: AppModel, openWindow: OpenWindowAction) {
@@ -225,14 +229,20 @@ final class MenuBarController: NSObject {
         NSApp.activate()
     }
 
+    /// Logging out, restarting and shutting down shouldn't wait for an answer. Span brings sharing back afterwards.
+    private static var macIsRestarting: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.attributeDescriptor(forKeyword: AEKeyword(kAEQuitReason)) != nil
+    }
+
     func confirmStopIfSharing(quitting: Bool) -> Bool {
-        guard model.sharing, !model.isDemo else { return true }
+        guard model.sharing, !model.isDemo, !(quitting && Self.macIsRestarting) else { return true }
         panel.close(animated: false)
         let alert = NSAlert()
-        alert.messageText = quitting ? "Stop Gateway and quit?" : "Stop Gateway and disconnect?"
+        alert.messageText = quitting ? "Stop sharing and quit?" : "Stop sharing and disconnect?"
         alert.informativeText = "Restore each device’s router and DNS settings before disconnecting."
         alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: quitting ? "Stop Sharing and Quit" : "Stop Sharing")
+        alert.addButton(withTitle: quitting ? "Stop Sharing and Quit" : "Disconnect")
         NSApp.activate()
         return alert.runModal() == .alertSecondButtonReturn
     }
@@ -256,7 +266,7 @@ final class MenuBarController: NSObject {
         }
 
         if !model.empty {
-            let title = model.connecting ? "Cancel Connecting" : model.operation ?? model.toggleTitle
+            let title = model.connecting || model.recovering ? "Cancel Connecting" : model.operation ?? model.toggleTitle
             add(title, #selector(toggle), enabled: model.canToggleConnection)
             add("Locations", #selector(servers), enabled: model.panel == nil)
             menu.addItem(.separator())

@@ -12,6 +12,14 @@ struct FeedSummary {
     }
 }
 
+extension AppModel {
+    func removalNote(_ feed: Subscription) -> String {
+        let note = "This removes the subscription and its servers from this Mac."
+        guard connected, selectedFeed?.id == feed.id else { return note }
+        return note + (prefs.feeds.count == 1 ? " Span will disconnect." : " Span will switch to another server.")
+    }
+}
+
 struct SubscriptionsView: View {
     let model: AppModel
     @Environment(\.colorScheme) private var scheme
@@ -40,14 +48,14 @@ struct SubscriptionsView: View {
                 Text("Subscriptions").font(.system(size: 20, weight: .semibold))
                 Spacer()
                 Action(
-                    name: model.operation ?? "Refresh All", symbol: "arrow.clockwise", kind: .text,
+                    name: model.refreshingFeeds.isEmpty ? "Refresh All" : "Refreshing…", symbol: "arrow.clockwise", kind: .text,
                     enabled: model.canRefresh
                 ) {
                     model.refresh(model.prefs.feeds)
                 }.padding(.trailing, 10)
                 Action(
                     name: "Add", symbol: "plus", kind: .primary,
-                    enabled: !model.locked && !model.isDemo && model.hasEngine
+                    enabled: !model.busy && !model.isDemo && model.hasEngine
                 ) {
                     model.panel = .addSubscription
                 }
@@ -60,8 +68,8 @@ struct SubscriptionsView: View {
             }.smoothly(Motion.settle, model.prefs.feeds.map(\.id))
             if model.isDemo {
                 FieldHint(text: "Demo subscriptions reset when you quit.")
-            } else if !model.connected {
-                Label("Scheduled updates run while Span is open and disconnected.", systemImage: "clock")
+            } else {
+                Label("Scheduled updates run while Span is open.", systemImage: "clock")
                     .font(.system(size: 13)).foregroundStyle(p.muted)
             }
         }
@@ -71,8 +79,8 @@ struct SubscriptionsView: View {
         ) { feed in
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) { model.remove(feed.id) }
-        } message: { _ in
-            Text("This removes the subscription and its servers from this Mac.")
+        } message: { feed in
+            Text(model.removalNote(feed))
         }
     }
 
@@ -120,7 +128,7 @@ struct SubscriptionsView: View {
         }
         Divider()
         Button("Remove", systemImage: "trash", role: .destructive) { removing = feed }.disabled(
-            model.locked || model.isDemo)
+            model.busy || model.isDemo)
     }
 }
 
@@ -165,20 +173,17 @@ struct SubscriptionEditor: View {
                     HStack {
                         Text("Refresh")
                         Spacer()
-                        RefreshPicker(refresh: $refresh).disabled(model.locked || model.isDemo)
+                        RefreshPicker(refresh: $refresh).disabled(model.isDemo)
                     }.frame(height: 54)
                 }
                 Line()
                 Detail(name: "Source", value: feed.host, height: 50)
             }
-            FieldHint(
-                text: model.connected
-                    ? "Disconnect to update, schedule or remove this subscription."
-                    : "Refreshing keeps your routing rules and saved preferences.")
+            FieldHint(text: "Refreshing keeps your routing rules and saved preferences.")
             HStack {
                 if !model.isDemo {
                     Button("Remove Subscription", role: .destructive) { removing = true }
-                        .buttonStyle(.plain).foregroundStyle(p.red).dimsWhenDisabled().disabled(model.locked)
+                        .buttonStyle(.plain).foregroundStyle(p.red).dimsWhenDisabled().disabled(model.busy)
                 }
                 Spacer()
                 Action(name: "Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -195,7 +200,7 @@ struct SubscriptionEditor: View {
                     model.remove(feed.id)
                 }
             } message: {
-                Text("This removes the subscription and its servers from this Mac.")
+                Text(model.removalNote(feed))
             }
     }
 }

@@ -24,7 +24,7 @@ func samplePrefs() -> Preferences {
 @Test @MainActor func startsDisconnectedAndNavigationRemembersVisits() {
     let model = AppModel()
     #expect(model.empty && !model.connected && !model.sharing)
-    #expect(model.prefs.mode == .tun)
+    #expect(model.prefs.wholeMac)
     model.goBack()
     #expect(model.page == .connection && !model.canGoBack)
     model.page = .servers
@@ -143,9 +143,9 @@ func samplePrefs() -> Preferences {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     let vault = Vault(location: dir.appending(path: "profiles"), key: SymmetricKey(size: .bits256))
-    #expect(try vault.read().mode == .tun)
+    #expect(try vault.read().wholeMac)
     var prefs = samplePrefs()
-    prefs.mode = .local
+    prefs.wholeMac = false
     try vault.write(prefs)
     let model = AppModel(vault: vault)
     let feed = try #require(model.selectedFeed)
@@ -162,7 +162,7 @@ func samplePrefs() -> Preferences {
     #expect(renamed.servers == feed.servers && renamed.url == feed.url && renamed.payload == feed.payload)
     #expect(renamed.updated == feed.updated && renamed.refresh == feed.refresh)
     #expect(reopened.prefs.feeds[1].name == prefs.feeds[1].name)
-    #expect(reopened.prefs.mode == .local && !reopened.connected)
+    #expect(!reopened.prefs.wholeMac && !reopened.connected)
     #expect(reopened.quickTitle(for: feed.servers[0]).contains(renamed.name))
 }
 
@@ -209,7 +209,7 @@ func samplePrefs() -> Preferences {
         "192.168.2.042", "2001:db8::1", "bad", "192.168.2.42\npass",
     ] { #expect(!homeLAN.accepts(value)) }
     let req = NetworkRequest(
-        id: UUID(), appPID: 10, corePID: 11, mode: .tun, port: 17890, link: homeLAN, gateway: .selected(["192.168.2.31"]))
+        id: UUID(), appPID: 10, corePID: 11, port: 17890, link: homeLAN, gateway: .selected(["192.168.2.31"]))
     try req.validate(current: homeLAN)
     #expect(throws: Problem.self) { try req.validate(current: nil) }
     #expect(throws: Problem.self) { try req.filter(tunnel: "utun2\npass") }

@@ -27,7 +27,7 @@ private func stageBridge(in folder: URL) throws -> URL {
     let executable = path.withUnsafeBufferPointer { URL(filePath: String(cString: $0.baseAddress!)) }
     let source = executable.deletingLastPathComponent().appending(path: name)
     let fd = open(source.path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW)
-    guard fd >= 0 else { throw Problem("TUN needs the signed engine bundled with Span.") }
+    guard fd >= 0 else { throw Problem("Span’s signed engine is missing. Reinstall Span.") }
     let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
     defer { try? file.close() }
     var info = stat()
@@ -38,7 +38,7 @@ private func stageBridge(in folder: URL) throws -> URL {
     }
     let copy = folder.appending(path: "bridge")
     try data.write(to: copy, options: .withoutOverwriting)
-    guard chmod(copy.path, 0o700) == 0 else { throw Problem("Cannot prepare the TUN engine.") }
+    guard chmod(copy.path, 0o700) == 0 else { throw Problem("Cannot prepare Span’s engine.") }
     try Distribution.verify(copy, against: requirement)
     return copy
 }
@@ -74,7 +74,7 @@ func session(_ request: NetworkRequest, owner: SessionOwner) throws {
     if ["HTTP", "HTTPS", "SOCKS", "ProxyAutoConfig", "ProxyAutoDiscovery"].contains(where: {
         (proxies[$0 + "Enable"] as? NSNumber)?.boolValue == true
     }) {
-        throw Problem("Another system proxy is active. Turn it off or use Local Proxy mode.")
+        throw Problem("Another app has set a proxy for this Mac. Turn it off, then try again.")
     }
     let lock = Darwin.open("/private/var/run/shax-session.lock", O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard lock >= 0 else { throw Problem("Unable to open the network session lock.") }
@@ -87,56 +87,56 @@ func session(_ request: NetworkRequest, owner: SessionOwner) throws {
     let service = ServiceSettings(request)
     let gateway = Gateway(request)
     let bridge = Process()
-    var tunnel: String?
+    var found: String?
     var issue: Error?
     do {
-        if request.mode == .tun {
-            let exe = try stageBridge(in: folder)
-            guard alive() else { throw Problem("Session cancelled.") }
-            guard tunnelInterface() == nil else { throw Problem("Disconnect the other VPN before enabling TUN.") }
-            guard dnsPort(request.dnsAddress, available: true) else {
-                throw Problem("DNS port 53 is already in use on the selected address.")
-            }
-            if request.sharing { try gateway.prepare() }
-            let config = folder.appending(path: "bridge.json")
-            try request.bridgeConfiguration().write(to: config)
-            bridge.currentDirectoryURL = folder
-            bridge.environment = ["HOME": folder.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
-            bridge.executableURL = exe
-            bridge.arguments = ["-d", folder.path, "-f", config.path]
-            bridge.standardInput = FileHandle.nullDevice
-            bridge.standardOutput = FileHandle.nullDevice
-            bridge.standardError = FileHandle.nullDevice
-            try bridge.run()
-            for _ in 0..<60 {
-                Thread.sleep(forTimeInterval: 0.1)
-                guard bridge.isRunning, alive() else { break }
-                if let name = tunnelInterface(), dnsPort(request.dnsAddress, available: false),
-                    try run("/sbin/ifconfig", [name]).contains("inet 198.18.")
-                {
-                    tunnel = name
-                    break
-                }
-            }
-            guard let tunnel else {
-                throw Problem(
-                    "Couldn’t verify the TUN route and DNS listener. Disconnect other VPNs and try again.")
-            }
-            if request.sharing { try gateway.enable(on: tunnel) }
+        let exe = try stageBridge(in: folder)
+        guard alive() else { throw Problem("Session cancelled.") }
+        guard tunnelInterface() == nil else { throw Problem("Disconnect the other VPN first, then try again.") }
+        guard dnsPort(request.dnsAddress, available: true) else {
+            throw Problem("DNS port 53 is already in use on the selected address.")
         }
+        if request.sharing { try gateway.prepare() }
+        let config = folder.appending(path: "bridge.json")
+        try request.bridgeConfiguration().write(to: config)
+        bridge.currentDirectoryURL = folder
+        bridge.environment = ["HOME": folder.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
+        bridge.executableURL = exe
+        bridge.arguments = ["-d", folder.path, "-f", config.path]
+        bridge.standardInput = FileHandle.nullDevice
+        bridge.standardOutput = FileHandle.nullDevice
+        bridge.standardError = FileHandle.nullDevice
+        try bridge.run()
+        for _ in 0..<60 {
+            Thread.sleep(forTimeInterval: 0.1)
+            guard bridge.isRunning, alive() else { break }
+            if let name = tunnelInterface(), dnsPort(request.dnsAddress, available: false),
+                try run("/sbin/ifconfig", [name]).contains("inet 198.18.")
+            {
+                found = name
+                break
+            }
+        }
+        guard let tunnel = found else {
+            throw Problem(
+                "Couldn’t route this Mac through Span. Disconnect other VPNs and try again.")
+        }
+        if request.sharing { try gateway.enable(on: tunnel) }
         guard alive() else { throw Problem("Session cancelled.") }
         try service.apply()
         owner.ready()
         var tick = 0
+        var continuity = Continuity(request.link)
         while alive() {
-            if request.mode == .tun && !bridge.isRunning { throw Problem("The tunnel exited.") }
+            if !bridge.isRunning { throw Problem("The tunnel exited.") }
             if tick % 10 == 0 {
                 guard owner.isConsoleUser else { throw Problem("The active Mac user changed.") }
-                guard Link.current() == request.link else {
-                    throw Problem("The network changed. Reconnect on the new network.")
-                }
-                if let tunnel, tunnelInterface() != tunnel {
-                    throw Problem("The TUN route changed. Reconnect after checking your network.")
+                let current = Link.current()
+                guard continuity.holds(on: current, tunnel: tunnelInterface() == tunnel) else {
+                    throw Problem(
+                        current == request.link
+                            ? "This Mac’s network route changed. Check your network, then reconnect."
+                            : "The network changed. Reconnect on the new network.")
                 }
             }
             Thread.sleep(forTimeInterval: 0.3)

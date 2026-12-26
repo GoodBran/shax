@@ -54,7 +54,7 @@
   <div class="wrap split">
     <div>
       <h2 id="status-title">Your connection in the menu bar</h2>
-      <p class="lead">Two dots mean you’re disconnected. One shape means you’re connected. If the connection drops, Span tells you and offers to reconnect.</p>
+      <p class="lead">Two dots mean you’re disconnected. One shape means you’re connected. If the connection drops, Span reconnects by itself and tells you if it can’t.</p>
       <svg class="mark" id="mark" viewBox=".7 5 16.6 8" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="{{mark}}"/></svg>
       <div class="states" role="group" aria-label="Show a connection state">
         <button aria-pressed="false" data-state="off">Disconnected</button>
@@ -63,9 +63,9 @@
       </div>
     </div>
     <div class="panels">
-      <picture data-panel="off" hidden><source srcset="/images/panel-off-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/panel-off.webp" width="676" height="710" loading="lazy" alt="The menu bar panel while disconnected, with a switch, three connection modes and three countries."></picture>
+      <picture data-panel="off" hidden><source srcset="/images/panel-off-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/panel-off.webp" width="676" height="618" loading="lazy" alt="The menu bar panel while disconnected, with a switch and three countries to connect to."></picture>
       <picture data-panel="on"><source srcset="/images/panel-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/panel.webp" width="676" height="748" loading="lazy" alt="The menu bar panel while connected to Tokyo, with download and upload speeds and three countries to switch to."></picture>
-      <picture data-panel="lost" hidden><source srcset="/images/panel-lost-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/panel-lost.webp" width="676" height="710" loading="lazy" alt="The menu bar panel after a lost connection, with a large Reconnect button."></picture>
+      <picture data-panel="lost" hidden><source srcset="/images/panel-lost-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/panel-lost.webp" width="676" height="726" loading="lazy" alt="The menu bar panel after a lost connection, with a large Reconnect button."></picture>
     </div>
   </div>
 </section>
@@ -73,12 +73,12 @@
 <section class="modes" id="modes" aria-labelledby="modes-title">
   <div class="wrap split">
     <div>
-      <h2 id="modes-title">Modes and rules for your traffic</h2>
+      <h2 id="modes-title">One switch for your whole Mac</h2>
       <dl>
-        <div><dt>Local Proxy</dt><dd>For the apps you set up yourself. Needs no administrator approval.</dd></div>
-        <div><dt>System Proxy</dt><dd>For every app that follows the macOS proxy settings.</dd></div>
-        <div><dt>TUN <small>Experimental</small></dt><dd>For the whole Mac, including apps that ignore those settings.</dd></div>
-        <div><dt>Gateway <small>Experimental</small></dt><dd>For your phone, tablet or TV, through this Mac. <a href="/support/#gateway">Read the Gateway guide</a>.</dd></div>
+        <div><dt>Every app</dt><dd>Connect once and your whole Mac uses Span. Prefer only a few apps? Turn that off and point them at Span’s local proxy.</dd></div>
+        <div><dt>Your other devices</dt><dd>Share the connection with your phone, tablet or TV, and add or remove devices while you share. <a href="/support/#gateway">Read the sharing guide</a>.</dd></div>
+        <div><dt>Your rules</dt><dd>Send domains directly, through the proxy, or nowhere. Changes apply while you’re connected.</dd></div>
+        <div><dt>Back by itself</dt><dd>After sleep, a Wi-Fi change or a restart, Span reconnects and picks up sharing on the same network.</dd></div>
       </dl>
     </div>
     <picture class="window">

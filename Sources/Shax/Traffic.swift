@@ -29,10 +29,10 @@ struct PortEditor: View {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    guard let port = Self.port(from: input), !model.locked else { return }
-                    model.prefs.port = port
+                    guard let port = Self.port(from: input), !model.busy else { return }
+                    model.setPort(port)
                     dismiss()
-                }.keyboardShortcut(.defaultAction).disabled(Self.port(from: input) == nil || model.locked)
+                }.keyboardShortcut(.defaultAction).disabled(Self.port(from: input) == nil || model.busy)
             }
         }
         .padding(16).frame(width: 244)

@@ -86,7 +86,7 @@ struct ConnectionDetails: View {
         let custom = model.selected.flatMap { model.prefs.regionOverrides?[$0.id] } != nil
         return VStack(spacing: 0) {
             Detail(
-                name: "Connection", value: "\(model.mode.rawValue)  ·  \(model.prefs.policy.rawValue)",
+                name: "Connection", value: "\(model.wholeMac ? "Whole Mac" : "Local proxy")  ·  \(model.prefs.policy.rawValue)",
                 symbol: "network", height: 36)
             Line()
             Detail(

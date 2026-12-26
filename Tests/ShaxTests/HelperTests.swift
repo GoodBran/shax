@@ -4,8 +4,8 @@ import Testing
 @testable import Shax
 @testable import ShaxKit
 
-private func exampleRequest(mode: Mode = .tun) -> NetworkRequest {
-    NetworkRequest(id: UUID(), appPID: 10, corePID: 11, mode: mode, port: 17890, link: homeLAN)
+private func exampleRequest() -> NetworkRequest {
+    NetworkRequest(id: UUID(), appPID: 10, corePID: 11, port: 17890, link: homeLAN)
 }
 
 @Test func helperOnlyAcceptsBoundConsoleSessions() throws {
@@ -20,8 +20,10 @@ private func exampleRequest(mode: Mode = .tun) -> NetworkRequest {
     #expect(throws: Problem.self) { try decode(data, 10, 501, 501, nil) }
     #expect(throws: Problem.self) { try decode(Data(), 10, 501, 501, homeLAN) }
     #expect(throws: Problem.self) { try decode(data + Data(repeating: 32, count: 8192), 10, 501, 501, homeLAN) }
-    let local = try JSONEncoder().encode(exampleRequest(mode: .local))
-    #expect(throws: Problem.self) { try decode(local, 10, 501, 501, homeLAN) }
+    // Earlier versions could ask for a system proxy. That is refused, not turned into something else.
+    let earlier = Data(String(decoding: data, as: UTF8.self).replacing(#""TUN""#, with: #""System Proxy""#).utf8)
+    #expect(earlier != data)
+    #expect(throws: Problem.self) { try decode(earlier, 10, 501, 501, homeLAN) }
     let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
     #expect(Set(fields.keys) == ["id", "appPID", "corePID", "mode", "port", "link", "gateway"])
 }
@@ -52,11 +54,17 @@ private func exampleRequest(mode: Mode = .tun) -> NetworkRequest {
 
 // Exercise the actual bidirectional XPC interface without registering anything
 // with launchd, acquiring administrator rights, or changing the Mac's network.
-private final class TestService: NSObject, NSXPCListenerDelegate, HelperProtocol, @unchecked Sendable {
+final class TestService: NSObject, NSXPCListenerDelegate, HelperProtocol, @unchecked Sendable {
     private let lock = NSLock()
     private let version: Int
     private var reply: (@Sendable (String?) -> Void)?
     private var completed = 0
+    private var refusals = [String]()
+    private var accepted = [NetworkRequest]()
+    /// Requests that were let through, in order.
+    var sessions: [NetworkRequest] { lock.withLock { accepted } }
+    /// Turn down the next requests, one reason each.
+    func refuse(_ reasons: String...) { lock.withLock { refusals += reasons } }
     var stops: Int { lock.withLock { completed } }
 
     init(version: Int = HelperService.version) {
@@ -79,7 +87,13 @@ private final class TestService: NSObject, NSXPCListenerDelegate, HelperProtocol
         guard let client = NSXPCConnection.current()?.remoteObjectProxy as? HelperClient,
               let request = try? JSONDecoder().decode(NetworkRequest.self, from: payload),
               request.mode == .tun else { reply("Rejected"); return }
-        lock.withLock { self.reply = reply }
+        let refusal = lock.withLock { () -> String? in
+            if !refusals.isEmpty { return refusals.removeFirst() }
+            self.reply = reply
+            accepted.append(request)
+            return nil
+        }
+        if let refusal { return reply(refusal) }
         client.networkReady()
     }
 
@@ -131,8 +145,9 @@ private final class TestService: NSObject, NSXPCListenerDelegate, HelperProtocol
         #expect(!channel.ready && service.stops == index)
     }
     let failed = client()
-    await #expect(throws: Problem.self) { try await failed.begin(exampleRequest(mode: .local)) }
-    #expect(failed.failure().message == "Rejected")
+    service.refuse("Not now")
+    await #expect(throws: Problem.self) { try await failed.begin(exampleRequest()) }
+    #expect(failed.failure().message == "Not now")
     let last = client()
     try await last.begin(exampleRequest())
     last.release()

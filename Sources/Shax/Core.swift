@@ -68,6 +68,10 @@ actor Core {
     }
     private var known: Set<String> = []
     private var stopRequested = false
+    /// Where the local proxy listens. Zero before `listen`.
+    private(set) var port = 0
+    /// What the running engine was given.
+    private var current: Setup?
 
     /// Changed servers, in a small provider of their own under the same names.
     struct Edited { let file: Data, names: Set<String> }
@@ -85,7 +89,7 @@ actor Core {
 
     static func configuration(
         _ settings: Preferences, interface: String? = nil, edited: [UUID: Edited] = [:],
-        routing: Routing = Routing()
+        routing: Routing = Routing(), port: Int = 0, filtered: Bool = true
     ) throws -> Data {
         var providers: [String: Any] = [:]
         func add(_ feed: Subscription, _ name: String, without hidden: Set<String> = []) {
@@ -96,7 +100,7 @@ actor Core {
                 "health-check": ["enable": false], "override": overrides,
                 "exclude-type": "direct|reject|reject-drop|pass|dns|compatible",
             ]
-            if !hidden.isEmpty { provider["exclude-filter"] = pattern(hidden) }
+            if filtered, !hidden.isEmpty { provider["exclude-filter"] = pattern(hidden) }
             providers[name] = provider
         }
         for feed in settings.feeds {
@@ -110,9 +114,10 @@ actor Core {
             "use": settings.feeds.flatMap { sources($0, edited[$0.id]?.names ?? []) },
         ]
         var result: [String: Any] = [
-            "mode": "rule", "log-level": "silent", "mixed-port": 0, "allow-lan": false,
+            "mode": "rule", "log-level": "silent", "mixed-port": port, "allow-lan": false,
             "external-controller-unix": "api.sock", "find-process-mode": "off", "ipv6": true,
-            "profile": ["store-selected": false, "store-fake-ip": false],
+            // Kept in the engine's private folder, so a reload never passes through another server.
+            "profile": ["store-selected": true, "store-fake-ip": false],
             "proxy-providers": providers, "proxy-groups": [selector], "rules": settings.coreRules(routing),
         ]
         var lists: [String: Any] = [:]
@@ -149,78 +154,166 @@ actor Core {
         }
     }
 
+    private static let unusable = Problem(
+        "Mihomo found no usable servers. Use a Clash profile with proxies, a share link, or a Base64 subscription.")
+
+    /// Everything the engine reads from its folder.
+    private struct Setup {
+        var files = [String: Data]()
+        var rules = [String]()
+        var sources = [(feed: Subscription, names: [String])]()
+        var config = Data()
+        /// The configuration without the names it leaves out. Those change with every note a provider writes.
+        var outline = Data()
+        var hidden = [UUID: Set<String>]()
+        var changed = [UUID: Set<String>]()
+    }
+
+    private static func setup(
+        _ settings: Preferences, _ interface: String?, _ routing: Routing, port: Int
+    ) throws -> Setup {
+        guard !settings.feeds.isEmpty else { throw unusable }
+        var next = Setup()
+        var edited = [UUID: Edited]()
+        for feed in settings.feeds {
+            next.files[feed.provider + ".provider"] = try Subscription.checked(feed.payload)
+            next.hidden[feed.id] = feed.hiddenNames
+            let changes = feed.connectionEdits
+            if !changes.isEmpty, let copy = try Profile(feed.payload).replacing(changes) {
+                next.files[feed.provider + "e.provider"] = copy.file
+                next.changed[feed.id] = copy.names
+                edited[feed.id] = Edited(file: copy.file, names: copy.names)
+            }
+        }
+        next.sources = settings.feeds.map { ($0, sources($0, edited[$0.id]?.names ?? [])) }
+        guard next.sources.contains(where: { !$0.names.isEmpty }) else { throw unusable }
+        for file in ruleFiles(settings, routing) {
+            next.files[file.name + ".provider"] = file.data
+            next.rules.append(file.name)
+        }
+        next.config = try configuration(settings, interface: interface, edited: edited, routing: routing, port: port)
+        next.outline = try configuration(settings, interface: interface, edited: edited, routing: routing, filtered: false)
+        return next
+    }
+
+    private func write(_ files: [String: Data]) throws {
+        for (name, data) in files { try data.write(to: lifetime.directory.appending(path: name), options: .atomic) }
+    }
+
     func launch(
         _ settings: Preferences, interface: String? = nil, routing: Routing = Routing()
     ) async throws -> [Server] {
-        let folder = lifetime.directory
-        let invalid = Problem(
-            "Mihomo found no usable servers. Use a Clash profile with proxies, a share link, or a Base64 subscription."
-        )
-        guard !settings.feeds.isEmpty else { throw invalid }
-        var edited = [UUID: Edited]()
         do {
+            let next = try Self.setup(settings, interface, routing, port: 0)
             try FileManager.default.createDirectory(
-                at: folder, withIntermediateDirectories: false,
+                at: lifetime.directory, withIntermediateDirectories: false,
                 attributes: [.posixPermissions: 0o700])
-            for feed in settings.feeds {
-                try Subscription.checked(feed.payload).write(
-                    to: folder.appending(path: feed.provider + ".provider"))
-                let changes = feed.connectionEdits
-                if !changes.isEmpty, let copy = try Profile(feed.payload).replacing(changes) {
-                    try copy.file.write(to: folder.appending(path: feed.provider + "e.provider"))
-                    edited[feed.id] = Edited(file: copy.file, names: copy.names)
-                }
-            }
-            let expected = settings.feeds.map { ($0, Self.sources($0, edited[$0.id]?.names ?? [])) }
-            guard expected.contains(where: { !$0.1.isEmpty }) else { throw invalid }
-            try Self.configuration(settings, interface: interface, edited: edited, routing: routing).write(to: folder.appending(path: "config.yaml"))
-            let ruleFiles = Self.ruleFiles(settings, routing)
-            for file in ruleFiles { try file.data.write(to: folder.appending(path: file.name + ".provider")) }
+            try write(next.files)
+            try write(["config.yaml": next.config])
             try lifetime.run()
-            // The API answers before every provider has loaded. Give the slower ones time to finish,
-            // but don't let one unusable subscription hold up the others.
-            var usable = [Server]()
-            var partial = 0
-            for _ in 0..<100 {
-                try Task.checkCancellation()
-                guard !stopRequested, lifetime.process.isRunning else { throw invalid }
-                if let info = try? controller.request("/providers/proxies", timeout: 1),
-                    let providers = info["providers"] as? [String: [String: Any]]
-                {
-                    var all: [Server] = []
-                    var ids = Set<String>()
-                    var pending = false
-                    for (feed, source) in expected.flatMap({ pair in pair.1.map { (pair.0, $0) } }) {
-                        let nodes = providers[source]?["proxies"] as? [[String: Any]] ?? []
-                        if nodes.isEmpty { pending = true }
-                        for node in nodes {
-                            guard let id = node["name"] as? String, id.hasPrefix(feed.prefix),
-                                let type = node["type"] as? String, !ids.contains(id)
-                            else { continue }
-                            let name = String(id.dropFirst(feed.prefix.count))
-                            guard !name.isEmpty else { continue }
-                            ids.insert(id)
-                            all.append(Server(id: id, city: name, transport: Self.displayType(type)))
-                        }
-                    }
-                    // Never start with a list missing. Its rules would silently not apply.
-                    if !all.isEmpty, rulesReady(ruleFiles.map(\.name)) {
-                        partial += 1
-                        known = ids
-                        usable = all
-                        if !pending || partial > 50 { return usable }
-                    }
-                }
-                try await Task.sleep(for: .milliseconds(40))
-            }
-            guard !usable.isEmpty else {
-                throw ruleFiles.isEmpty ? invalid : Problem("Mihomo couldn’t load your servers and rule lists. Try again, or turn off a list.")
-            }
-            return usable
+            let servers = try await load(next)
+            current = next
+            return servers
         } catch {
             await stop()
             throw error
         }
+    }
+
+    /// Take up edits without a new engine. Open connections survive when only the contents of a file changed.
+    func update(
+        _ settings: Preferences, interface: String? = nil, routing: Routing = Routing(), server: String
+    ) async throws {
+        guard let old = current else { throw Problem("The proxy engine isn’t running.") }
+        var next = try Self.setup(settings, interface, routing, port: port)
+        let files = next.files.filter { old.files[$0.key] != $0.value }
+        // A server that came back is still filtered out. One that left is simply not offered.
+        let returning = next.sources.contains { feed, _ in
+            guard let hidden = old.hidden[feed.id], !hidden.isEmpty else { return false }
+            return feed.servers.contains { hidden.contains(feed.original($0.id)) }
+        }
+        let reload = next.outline != old.outline || next.changed != old.changed || returning
+        if reload || !files.isEmpty {
+            do {
+                try write(files)
+                if reload {
+                    try write(["config.yaml": next.config])
+                    try reloadConfiguration()
+                } else {
+                    next.hidden = old.hidden
+                    try reread(files.keys, next)
+                }
+                _ = try await load(next, patient: false)
+                current = next
+            } catch {
+                // Go on with what worked before.
+                try? write(old.files.filter { next.files[$0.key] != $0.value })
+                try? write(["config.yaml": old.config])
+                if reload { try? reloadConfiguration() } else { try? reread(files.keys, old) }
+                throw error
+            }
+            for name in old.files.keys where next.files[name] == nil {
+                try? FileManager.default.removeItem(at: lifetime.directory.appending(path: name))
+            }
+        }
+        if try controller.request("/proxies/Shax")["now"] as? String != server { try select(server) }
+    }
+
+    private func reloadConfiguration() throws {
+        let path = lifetime.directory.appending(path: "config.yaml").path
+        _ = try controller.request("/configs?force=false", method: "PUT", body: ["path": path], timeout: 20)
+    }
+
+    private func reread(_ files: some Sequence<String>, _ setup: Setup) throws {
+        for file in files {
+            let name = String(file.dropLast(".provider".count))
+            let kind = setup.rules.contains(name) ? "rules" : "proxies"
+            _ = try controller.request("/providers/\(kind)/\(name)", method: "PUT", timeout: 20)
+        }
+    }
+
+    /// At launch the API answers before every provider has loaded. Give the slower ones time to finish,
+    /// but don't let one unusable subscription hold up the others. Later updates load before they answer.
+    private func load(_ setup: Setup, patient: Bool = true) async throws -> [Server] {
+        var usable = [Server]()
+        var partial = 0
+        for _ in 0..<100 {
+            try Task.checkCancellation()
+            guard !stopRequested, lifetime.process.isRunning else { throw Self.unusable }
+            if let info = try? controller.request("/providers/proxies", timeout: patient ? 1 : 5),
+                let providers = info["providers"] as? [String: [String: Any]]
+            {
+                var all: [Server] = []
+                var ids = Set<String>()
+                var pending = false
+                for (feed, source) in setup.sources.flatMap({ pair in pair.names.map { (pair.feed, $0) } }) {
+                    let nodes = providers[source]?["proxies"] as? [[String: Any]] ?? []
+                    if nodes.isEmpty { pending = true }
+                    for node in nodes {
+                        guard let id = node["name"] as? String, id.hasPrefix(feed.prefix),
+                            let type = node["type"] as? String, !ids.contains(id)
+                        else { continue }
+                        let name = String(id.dropFirst(feed.prefix.count))
+                        guard !name.isEmpty else { continue }
+                        ids.insert(id)
+                        all.append(Server(id: id, city: name, transport: Self.displayType(type)))
+                    }
+                }
+                // Never start with a list missing. Its rules would silently not apply.
+                if !all.isEmpty, rulesReady(setup.rules) {
+                    partial += 1
+                    known = ids
+                    usable = all
+                    if !pending || !patient || partial > 50 { return usable }
+                }
+            }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        guard !usable.isEmpty else {
+            throw setup.rules.isEmpty
+                ? Self.unusable : Problem("Mihomo couldn’t load your servers and rule lists. Try again, or turn off a list.")
+        }
+        return usable
     }
 
     private func rulesReady(_ names: [String]) -> Bool {
@@ -252,6 +345,7 @@ actor Core {
             throw Problem("Port \(port) is unavailable. Choose another port in Connection.")
         }
         _ = try controller.request("/configs", method: "PATCH", body: ["mixed-port": port])
+        self.port = port
         for _ in 0..<30 {
             if Loopback.socksHandshake(port) { return }
             try await Task.sleep(for: .milliseconds(40))
@@ -271,6 +365,9 @@ actor Core {
         let result = try controller.request(path, timeout: 45, accepting: 504)
         return result.compactMapValues { $0 as? Int }
     }
+
+    /// After a long sleep the far ends are gone. Apps open new connections at once instead of waiting on dead ones.
+    func dropConnections() throws { _ = try controller.request("/connections", method: "DELETE") }
 
     func totals() throws -> Totals {
         let response = try controller.request("/connections")

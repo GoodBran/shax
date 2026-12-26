@@ -7,19 +7,9 @@ public struct Problem: LocalizedError, Sendable {
     public var errorDescription: String? { message }
 }
 
-public enum Mode: String, Codable, CaseIterable, Sendable {
-    case local = "Local Proxy"
-    case system = "System Proxy"
+/// What the helper is asked to do. Earlier versions had more, so it stays in the request and anything else is refused.
+public enum Mode: String, Codable, Sendable {
     case tun = "TUN"
-    public var explanation: String {
-        switch self {
-        case .local: "Only apps configured with this HTTP or SOCKS5 address use Span."
-        case .system:
-            "Sets HTTP, HTTPS and SOCKS proxies until you disconnect. Approve the network helper once in System Settings."
-        case .tun:
-            "Routes traffic through a virtual interface. Approve the network helper once in System Settings. Disconnect other VPNs first."
-        }
-    }
 }
 
 public struct Link: Equatable, Codable, Sendable {
@@ -46,6 +36,13 @@ public struct Link: Equatable, Codable, Sendable {
         return Link(
             service: service, interface: name, address: ip, mask: mask,
             router: state["Router"] as? String ?? "")
+    }
+
+    /// Names this network by its router's hardware, which another network with the same addresses doesn't share.
+    public var signature: String? {
+        let values = SCDynamicStoreCopyValue(nil, "State:/Network/Service/\(service)/IPv4" as CFString) as? [String: Any]
+        guard let text = values?["NetworkSignature"] as? String, text.contains("HardwareAddress=") else { return nil }
+        return text
     }
 
     static func ipv4(_ input: String) -> UInt32? {
@@ -128,11 +125,11 @@ public struct NetworkRequest: Codable, Sendable {
     public let port: Int
     public let link: Link
     public let gateway: GatewayAccess
-    public init(id: UUID, appPID: Int32, corePID: Int32, mode: Mode, port: Int, link: Link, gateway: GatewayAccess = .off) {
+    public init(id: UUID, appPID: Int32, corePID: Int32, port: Int, link: Link, gateway: GatewayAccess = .off) {
         self.id = id
         self.appPID = appPID
         self.corePID = corePID
-        self.mode = mode
+        mode = .tun
         self.port = port
         self.link = link
         self.gateway = gateway
@@ -142,7 +139,7 @@ public struct NetworkRequest: Codable, Sendable {
     public var dnsAddress: String { sharing ? link.address : "127.0.0.1" }
 
     public func validate(current: Link?) throws {
-        guard mode != .local, link == current, link.physical, (1024...65535).contains(port),
+        guard link == current, link.physical, (1024...65535).contains(port),
             appPID > 1, corePID > 1, appPID != corePID
         else {
             throw Problem("Connect to Wi-Fi or Ethernet and disconnect other VPNs first.")
@@ -170,5 +167,23 @@ public struct NetworkRequest: Codable, Sendable {
             "tun": tun, "dns": dns, "proxies": [bridge], "rules": ["MATCH,Shax"],
         ]
         return try JSONSerialization.data(withJSONObject: config, options: [.sortedKeys, .withoutEscapingSlashes])
+    }
+}
+
+/// Whether a session can go on. Sleep and short Wi-Fi gaps leave no network at all for a while.
+/// The tunnel stays up through those, so nothing goes around it and the same network simply picks up again.
+public struct Continuity {
+    private let link: Link
+    private var strikes = 0
+    public init(_ link: Link) { self.link = link }
+
+    /// Call every few seconds. A different network has to last, since details arrive one by one after waking.
+    public mutating func holds(on current: Link?, tunnel: Bool) -> Bool {
+        guard let current else {
+            strikes = 0
+            return true
+        }
+        strikes = current == link && tunnel ? 0 : strikes + 1
+        return strikes < 3
     }
 }

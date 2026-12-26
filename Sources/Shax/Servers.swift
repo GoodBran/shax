@@ -63,7 +63,7 @@ struct FeedPage: View {
             }
             Spacer()
             if feed.url != nil {
-                Action(name: model.operation ?? "Refresh", symbol: "arrow.clockwise", enabled: model.canRefresh) {
+                Action(name: model.refreshingFeeds.contains(feed.id) ? "Refreshing…" : "Refresh", symbol: "arrow.clockwise", enabled: model.canRefresh) {
                     model.refresh([feed])
                 }
             }
@@ -146,10 +146,10 @@ struct ServerActions: View {
     var body: some View {
         Button("Details", systemImage: "info.circle") { model.panel = .server(server.id) }
         Button("Mark as Note", systemImage: "calendar") { model.setNote(server.id, true) }
-            .disabled(!model.canChange(server.id))
+            .disabled(!model.canEditServers)
         Divider()
         Button("Remove", systemImage: "trash", role: .destructive) { model.removeServer(server.id) }
-            .disabled(!model.canChange(server.id))
+            .disabled(!model.canEditServers)
     }
 }
 
@@ -214,7 +214,7 @@ struct ServerDetails: View {
 
     var body: some View {
         let p = Paint(scheme)
-        let editable = model.canChange(server.id)
+        let editable = model.canEditServers
         VStack(alignment: .leading, spacing: 9) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(server.city).font(.system(size: 23, weight: .semibold)).lineLimit(1).truncationMode(.middle)
@@ -244,8 +244,6 @@ struct ServerDetails: View {
             if let mistake {
                 Label(mistake, systemImage: "exclamationmark.circle").font(.system(size: 13)).foregroundStyle(p.red)
                     .padding(.top, 3)
-            } else if !editable {
-                FieldHint(text: "Disconnect to change or remove the server you’re using.").padding(.top, 3)
             } else {
                 Action(name: "Reset to Provider’s Version", kind: .text, height: 24, enabled: changed, perform: reset)
                     .padding(.top, 1)

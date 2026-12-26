@@ -58,8 +58,8 @@ struct ReliabilityTests {
         let model = AppModel(settings: samplePrefs())
         let feed = model.prefs.feeds[0]
         func settle() async throws {
-            for _ in 0..<200 where model.busy { try await Task.sleep(for: .milliseconds(50)) }
-            try #require(!model.busy)
+            for _ in 0..<200 where !model.refreshingFeeds.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+            try #require(model.refreshingFeeds.isEmpty)
         }
         model.refresh([feed], scheduled: true) { _ in throw Problem("The provider returned HTTP 403.") }
         try await settle()
@@ -99,7 +99,7 @@ struct ReliabilityTests {
         }
         prefs.feeds = [try await model.prepare(prefs.feeds[0])]
         prefs.preferredID = prefs.servers.first?.id
-        prefs.mode = .local
+        prefs.wholeMac = false
         prefs.port = try freePort()
         model.prefs = prefs
         var notices = 0
@@ -182,16 +182,16 @@ struct ReliabilityTests {
 }
 
 #if DEBUG
-@Test @MainActor func gatewayLeavesTheSavedModeAlone() async {
+@Test @MainActor func sharingLeavesTheSavedChoiceAlone() async {
     let model = AppModel.demo()
     defer { model.shutdown() }
     model.setConnected(false)
     while model.busy { await Task.yield() }
-    model.prefs.mode = .local
+    model.prefs.wholeMac = false
     model.setConnected(true, share: true)
-    #expect(model.sharing && model.mode == .tun && model.prefs.mode == .local)
+    #expect(model.sharing && model.wholeMac && !model.prefs.wholeMac)
     model.setConnected(false)
     while model.busy { await Task.yield() }
-    #expect(model.mode == .local)
+    #expect(!model.wholeMac)
 }
 #endif

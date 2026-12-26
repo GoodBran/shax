@@ -78,11 +78,7 @@ struct RuleListSection: View {
                     providerRow(feed, provided?[feed.id])
                 }
             }.smoothly(Motion.settle, lists.map(\.id)).smoothly(Motion.settle, feeds.map(\.id))
-            if model.rulesWaiting {
-                FieldHint(text: "Changes to lists apply the next time you connect.").transition(.opacity)
-            }
         }
-        .smoothly(Motion.settle, model.rulesWaiting)
         .task(id: model.prefs.feeds.map(\.updated)) {
             var found = [UUID: ProviderRules]()
             for feed in model.prefs.feeds { found[feed.id] = await model.rules(from: feed) }

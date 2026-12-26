@@ -3,8 +3,8 @@ import Testing
 @testable import Shax
 @testable import ShaxKit
 
-private func request(_ access: GatewayAccess, on link: Link = homeLAN, mode: Mode = .tun) -> NetworkRequest {
-    NetworkRequest(id: UUID(), appPID: 10, corePID: 11, mode: mode, port: 17890, link: link, gateway: access)
+private func request(_ access: GatewayAccess, on link: Link = homeLAN) -> NetworkRequest {
+    NetworkRequest(id: UUID(), appPID: 10, corePID: 11, port: 17890, link: link, gateway: access)
 }
 
 @Test func gatewayUsesTheVerifiedPrivateSubnetForDNSAndForwarding() throws {
@@ -38,7 +38,6 @@ private func request(_ access: GatewayAccess, on link: Link = homeLAN, mode: Mod
     for invalid in [
         request(.selected([])), request(.selected(["192.168.2.0/24"])), request(.selected(["192.168.2.1"])),
         request(.selected(Array(repeating: "192.168.2.31", count: 65))),
-        request(.allDevices, mode: .system), request(.allDevices, mode: .local),
     ] {
         #expect(throws: Problem.self) { try invalid.validate(current: homeLAN) }
         #expect(throws: Problem.self) { try invalid.filter(tunnel: "utun3") }
@@ -113,12 +112,20 @@ private func request(_ access: GatewayAccess, on link: Link = homeLAN, mode: Mod
     model.problem = nil
     model.allowAllDevices = true
     model.setConnected(true, share: true)
-    #expect(model.sharing && model.mode == .tun && model.gatewayStatus == "All devices on this network")
+    #expect(model.sharing && model.wholeMac && model.gatewayStatus == "All devices on this network")
+    // Edited while sharing, it waits for the update. With nobody left to allow, there is nothing to update to.
     model.allowAllDevices = false
-    #expect(model.allowAllDevices)
+    #expect(model.accessChanged && model.gatewayStatus == "All devices on this network" && model.isAllowed("192.168.1.31"))
+    model.share()
+    #expect(model.accessChanged && model.sharing)
+    model.prefs.deviceNetwork = model.link
+    model.prefs.devices = [Device(name: "iPhone", id: "192.168.1.31")]
+    model.share()
+    #expect(!model.accessChanged && model.gatewayStatus == "1 device allowed" && !model.isAllowed("192.168.1.42"))
+    model.stopSharing()
+    #expect(!model.sharing && model.connected)
     model.setConnected(false)
     while model.busy { await Task.yield() }
-    model.allowAllDevices = false
-    #expect(model.gatewayAccess == .off && !model.sharing)
+    #expect(model.gatewayAccess == .selected(["192.168.1.31"]) && !model.sharing)
 }
 #endif

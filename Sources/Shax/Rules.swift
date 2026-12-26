@@ -29,7 +29,6 @@ struct RulesView: View {
     @Environment(\.colorScheme) private var scheme
     private var p: Paint { Paint(scheme) }
     private var active: Bool { model.prefs.policy == .rules }
-    private var editable: Bool { active && !model.locked }
 
     var body: some View {
         Pane {
@@ -43,7 +42,7 @@ struct RulesView: View {
                 Spacer()
                 Tabs(names: ["Use Rules", "Proxy All"], selected: active ? 0 : 1, width: 95) { i in
                     model.prefs.policy = i == 0 ? .rules : .all
-                }.disabled(model.locked)
+                }
             }
             RowGroup {
                 ForEach(model.prefs.rules) { rule in
@@ -54,16 +53,16 @@ struct RulesView: View {
                             Text(rule.domain).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             RouteTag(destination: rule.destination)
-                            NextArrow().opacity(editable ? 1 : 0)
+                            NextArrow().opacity(active ? 1 : 0)
                         }.frame(height: 41)
-                    }.buttonStyle(Tap()).disabled(!editable).help(rule.domain)
+                    }.buttonStyle(Tap()).disabled(!active).help(rule.domain)
                     Line()
                 }
                 HStack {
-                    Action(name: "Add Rule", symbol: "plus", kind: .text, enabled: editable) { model.panel = .addRule }
+                    Action(name: "Add Rule", symbol: "plus", kind: .text, enabled: active) { model.panel = .addRule }
                     Spacer()
                     Text("Default route").foregroundStyle(p.muted).font(.system(size: 13))
-                    RoutePicker(title: "Default route", destination: $model.prefs.defaultPath).disabled(!editable)
+                    RoutePicker(title: "Default route", destination: $model.prefs.defaultPath).disabled(!active)
                 }.frame(height: 44)
             }.opacity(active ? 1 : 0.55)
                 .smoothly(Motion.slide, active).smoothly(Motion.settle, model.prefs.rules.map(\.id))
@@ -89,7 +88,7 @@ struct AddRule: View {
     }
     private var normalized: String? { Rule.domain(from: domain) }
     private var duplicate: Bool { model.prefs.rules.contains { $0.id != rule?.id && $0.domain == normalized } }
-    private var editable: Bool { !model.locked && model.prefs.policy == .rules }
+    private var editable: Bool { model.prefs.policy == .rules }
 
     var body: some View {
         let p = Paint(scheme)

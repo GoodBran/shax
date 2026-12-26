@@ -9,8 +9,8 @@ public enum GatewayAccess: Codable, Equatable, Sendable {
 extension NetworkRequest {
     // The helper builds the subnet from the verified link. Callers can only supply individual hosts.
     func gatewaySources() throws -> [String] {
-        guard mode == .tun, let subnet = link.privateSubnet else {
-            throw Problem("Gateway requires TUN on a private IPv4 network.")
+        guard let subnet = link.privateSubnet else {
+            throw Problem("Sharing needs a private IPv4 network.")
         }
         switch gateway {
         case .off:
