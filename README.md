@@ -1,4 +1,4 @@
-[![Span — A native proxy client for your Mac](site/public/images/share.png)](https://span.goodbran.com/)
+[![Span, the proxy app for your Mac](site/public/images/share.png)](https://span.goodbran.com/)
 
 # Span for Mac
 

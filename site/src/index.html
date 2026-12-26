@@ -1,80 +1,105 @@
-<section class="sky" aria-labelledby="intro">
-  <div class="wrap hero">
+<section class="hero" aria-labelledby="intro">
+  <div class="wrap split">
     <div class="pitch">
-      <h1 id="intro">Your proxy,<br><span>at a glance.</span></h1>
-      <p>Connect to your own servers, switch locations, and share your connection. All from your Mac.</p>
+      <h1 id="intro">The proxy app for your Mac</h1>
+      <p class="lead">Add the servers you already have, pick a country on the map, and see right away whether you’re connected.</p>
       <div class="actions">
-        {{action}}
-        <a href="{{release}}" class="with-icon">What’s new {{external}}</a>
+        <a class="button" href="{{download}}">Download for Mac</a>
+        <a class="button quiet" href="#film">Watch the film</a>
       </div>
-      <p class="platform">macOS 26+ &nbsp;·&nbsp; Apple silicon and Intel &nbsp;·&nbsp; v{{version}}</p>
+      <p class="facts">macOS 26 or later, on Apple silicon and Intel</p>
     </div>
-    <img class="window" id="home-window" src="/images/connection.webp" width="1388" height="1236" fetchpriority="high" alt="Span connected to Tokyo at 24 ms, with recent locations in Japan, Singapore and Hong Kong.">
-  </div>
-  <div class="coast" aria-hidden="true"></div>
-</section>
-
-<section id="tour" class="wrap section tour" aria-labelledby="tour-title">
-  <div>
-    <p class="eyebrow">A tour of Span</p>
-    <h2 id="tour-title">Make it yours.</h2>
-    <div class="choices" role="group" aria-label="Preview a feature">
-      <button aria-pressed="true" aria-controls="screen" data-view="locations" data-alt="Locations arranged by latency with search and a favorites filter.">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
-        <span><strong>Locations</strong><span>Compare latency, star favorites, and switch servers from a map that works offline.</span></span>
-      </button>
-      <button aria-pressed="false" aria-controls="screen" data-view="subscriptions" data-alt="Subscriptions with refresh controls and a count of servers and locations for each provider.">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
-        <span><strong>Subscriptions</strong><span>Import a link or profile, review the servers, and choose how often to refresh them.</span></span>
-      </button>
-      <button aria-pressed="false" aria-controls="screen" data-view="rules" data-alt="Rules sending iCloud direct, routing GitHub through the proxy, and blocking an example domain.">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21V5m-4 4 4-4 4 4M6 19c0-9 12-3 12-14m-4 4 4-4 4 4"/></svg>
-        <span><strong>Rules</strong><span>Send a domain through the proxy, connect directly, or block it. Check any rule locally.</span></span>
-      </button>
-      <button aria-pressed="false" aria-controls="screen" data-view="gateway" data-alt="Gateway with the choice of selected devices or all devices on this network, including guests.">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="17" height="12" rx="2"/><path d="M7 20h5m-2-4v4"/><rect x="15" y="10" width="7" height="11" rx="1.5" fill="var(--page)"/></svg>
-        <span><strong>Gateway</strong><span>Share with selected devices or let anyone on your private network use this Mac’s connection.</span></span>
-      </button>
-    </div>
-  </div>
-  <div class="preview">
-    <img class="window" id="screen" src="/images/locations.webp" width="1388" height="1236" loading="lazy" alt="Locations arranged by latency with search and a favorites filter.">
+    <picture class="window">
+      <source srcset="/images/connection-dark.webp" media="(prefers-color-scheme: dark)">
+      <img src="/images/connection.webp" width="1388" height="1236" fetchpriority="high" alt="Span connected to Tokyo at 24 milliseconds, with buttons to switch to Singapore, Hong Kong or the United States.">
+    </picture>
   </div>
 </section>
 
-<section id="modes" aria-labelledby="modes-title">
-  <div class="wrap section modes">
+<section class="film" id="film" aria-labelledby="film-title">
+  <div class="wrap">
+    <h2 id="film-title">Span in 34 seconds</h2>
+    <div class="screen">
+      <video id="player" width="1920" height="1080" preload="none" playsinline poster="/film/poster.webp" data-src="/film/span.mp4?v={{stamp}}" aria-label="Film: two dots, your Mac and your server, join to form the Span logo. The app then switches countries, turns on from the menu bar, routes domains, shares with a phone and tablet, and recovers from a lost connection."></video>
+      <a class="play" id="play" href="/film/span.mp4">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7 4.2v15.6a1 1 0 0 0 1.5.86l13-7.8a1 1 0 0 0 0-1.72l-13-7.8A1 1 0 0 0 7 4.2Z"/></svg>
+        <span>Play with sound</span>
+      </a>
+    </div>
+  </div>
+</section>
+
+<section class="places" id="locations" aria-labelledby="places-title">
+  <div class="maps" aria-hidden="true">
+    <picture><source srcset="/images/map-jp-dark.webp" media="(prefers-color-scheme: dark)"><img class="map on" id="map" src="/images/map-jp.webp" width="1920" height="1080" loading="lazy" alt=""></picture>
+  </div>
+  <div class="wrap">
+    <div class="copy">
+      <h2 id="places-title">Every server on a map</h2>
+      <p>Try it: choose a country. Span reads locations from your provider’s labels and never looks up your address.</p>
+    </div>
+    <div class="list" role="group" aria-label="Choose a country">
+      <button aria-pressed="true" data-place="jp"><img src="/images/flags/JP.svg" width="24" height="18" alt=""><span><b>Japan</b>2 servers</span><i>24 ms</i></button>
+      <button aria-pressed="false" data-place="sg"><img src="/images/flags/SG.svg" width="24" height="18" alt=""><span><b>Singapore</b>1 server</span><i>42 ms</i></button>
+      <button aria-pressed="false" data-place="hk"><img src="/images/flags/HK.svg" width="24" height="18" alt=""><span><b>Hong Kong</b>1 server</span><i>55 ms</i></button>
+      <button aria-pressed="false" data-place="us"><img src="/images/flags/US.svg" width="24" height="18" alt=""><span><b>United States</b>1 server</span><i>106 ms</i></button>
+      <button aria-pressed="false" data-place="gb"><img src="/images/flags/GB.svg" width="24" height="18" alt=""><span><b>United Kingdom</b>1 server</span><i>179 ms</i></button>
+      <button aria-pressed="false" data-place="de"><img src="/images/flags/DE.svg" width="24" height="18" alt=""><span><b>Germany</b>1 server</span><i>192 ms</i></button>
+    </div>
+  </div>
+</section>
+
+<section class="status" id="menu-bar" aria-labelledby="status-title">
+  <div class="wrap split">
     <div>
-      <p class="eyebrow">Connection modes</p>
-      <h2 id="modes-title">Choose what <br>goes through.</h2>
-      <p>Start with one app or route traffic for your Mac. You can change modes while disconnected.</p>
-      <a href="/support/#helper" class="with-icon">Set up the Network Helper <span aria-hidden="true">→</span></a>
+      <h2 id="status-title">Your connection in the menu bar</h2>
+      <p class="lead">Two dots mean you’re disconnected. One shape means you’re connected. If the connection drops, Span tells you and offers to reconnect.</p>
+      <svg class="mark" id="mark" viewBox=".7 5 16.6 8" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="{{mark}}"/></svg>
+      <div class="states" role="group" aria-label="Show a connection state">
+        <button aria-pressed="false" data-state="off">Disconnected</button>
+        <button aria-pressed="true" data-state="on">Connected</button>
+        <button aria-pressed="false" data-state="lost">Connection lost</button>
+      </div>
     </div>
-    <dl>
-      <div><dt>Local Proxy</dt><dd>Enter Span’s HTTP or SOCKS5 address in individual apps. No administrator approval needed.</dd></div>
-      <div><dt>System Proxy</dt><dd>Use the macOS proxy settings for apps that follow them.</dd></div>
-      <div><dt>TUN <small>Experimental</small></dt><dd>Route traffic through a virtual interface, including apps that ignore system proxy settings.</dd></div>
-      <div><dt>Gateway <small>Experimental</small></dt><dd>Route other devices through your Mac over IPv4. <a href="/support/#gateway">See the setup guide</a> before you share.</dd></div>
-    </dl>
+    <div class="panels">
+      <picture data-panel="off" hidden><source srcset="/images/panel-off-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/panel-off.webp" width="676" height="710" loading="lazy" alt="The menu bar panel while disconnected, with a switch, three connection modes and three countries."></picture>
+      <picture data-panel="on"><source srcset="/images/panel-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/panel.webp" width="676" height="748" loading="lazy" alt="The menu bar panel while connected to Tokyo, with download and upload speeds and three countries to switch to."></picture>
+      <picture data-panel="lost" hidden><source srcset="/images/panel-lost-dark.webp" media="(prefers-color-scheme: dark)"><img src="/images/panel-lost.webp" width="676" height="710" loading="lazy" alt="The menu bar panel after a lost connection, with a large Reconnect button."></picture>
+    </div>
   </div>
 </section>
 
-<section class="wrap section faq" id="questions" aria-labelledby="faq">
-  <div>
-    <h2 id="faq">Questions?</h2>
-    <a class="with-icon" href="/support/">Visit support <span aria-hidden="true">→</span></a>
-  </div>
-  <div>
-    <details><summary>Does Span come with servers?</summary><p>Bring your own subscription or server. Add an HTTPS subscription, paste a server link, or import a Clash YAML, Base64, or text profile. No Span account is required.</p></details>
-    <details><summary>Will it run on my Intel Mac?</summary><p>Yes, if it runs macOS 26 or later. The same Universal download works on Intel and Apple silicon Macs. The app is signed with Developer ID and notarized by Apple.</p></details>
-    <details><summary>How does Span know a server’s location?</summary><p>Span reads country names, cities, codes, and flags from your provider’s labels. It doesn’t look up your IP. Ambiguous labels stay unassigned. Use the map button beside a server to correct its location.</p></details>
-    <details><summary>Where are my profiles stored?</summary><p>Span encrypts saved profiles on your Mac and keeps the key in your login Keychain. The engine uses temporary files while it runs. <a href="/privacy/">Read about privacy</a>.</p></details>
-    <details><summary>Can I upgrade from Shax?</summary><p>Yes. Disconnect and quit Shax before opening Span. The release keeps your saved profiles and mode. See the <a href="/support/#install">upgrade instructions</a> if macOS asks about your helper or Keychain.</p></details>
+<section class="modes" id="modes" aria-labelledby="modes-title">
+  <div class="wrap split">
+    <div>
+      <h2 id="modes-title">Modes and rules for your traffic</h2>
+      <dl>
+        <div><dt>Local Proxy</dt><dd>For the apps you set up yourself. Needs no administrator approval.</dd></div>
+        <div><dt>System Proxy</dt><dd>For every app that follows the macOS proxy settings.</dd></div>
+        <div><dt>TUN <small>Experimental</small></dt><dd>For the whole Mac, including apps that ignore those settings.</dd></div>
+        <div><dt>Gateway <small>Experimental</small></dt><dd>For your phone, tablet or TV, through this Mac. <a href="/support/#gateway">Read the Gateway guide</a>.</dd></div>
+      </dl>
+    </div>
+    <picture class="window">
+      <source srcset="/images/rules-dark.webp" media="(prefers-color-scheme: dark)">
+      <img src="/images/rules.webp" width="1388" height="1236" loading="lazy" alt="Span’s rules: iCloud connects directly, GitHub uses the proxy, and an advertising domain is blocked.">
+    </picture>
   </div>
 </section>
-<section class="closing" aria-labelledby="closing-title">
-  <img src="/images/icon.png" width="96" height="96" alt="" loading="lazy">
-  <h2 id="closing-title">Span for Mac</h2>
-  {{action}}
-  <p class="platform">macOS 26+ &nbsp;·&nbsp; Apple silicon and Intel</p>
+
+<section class="questions" id="questions" aria-labelledby="questions-title">
+  <div class="wrap split">
+    <div>
+      <h2 id="questions-title">Questions about Span</h2>
+      <p class="lead">The support page covers setup, the Network Helper and sharing.</p>
+      <a class="button quiet" href="/support/">Read the setup guide</a>
+    </div>
+    <div>
+      <details open><summary>Does Span come with servers?</summary><p>No. Add an HTTPS subscription, paste a server link, or import a Clash YAML, Base64 or text profile.</p></details>
+      <details><summary>Will it run on my Intel Mac?</summary><p>Yes, with macOS 26 or later. One download works on Intel and Apple silicon. It’s signed with Developer ID and notarized by Apple.</p></details>
+      <details><summary>How does Span know where a server is?</summary><p>It reads country names, cities, codes and flags in your provider’s labels. You can correct any location yourself.</p></details>
+      <details><summary>Where are my profiles stored?</summary><p>In an encrypted file on your Mac, with the key in your login Keychain. The engine uses temporary files while it runs. <a href="/privacy/">Read the privacy page</a>.</p></details>
+      <details><summary>Can I upgrade from Shax?</summary><p>Yes. Disconnect and quit Shax first. Span keeps your saved profiles and mode. <a href="/support/#install">Read the upgrade steps</a>.</p></details>
+    </div>
+  </div>
 </section>
