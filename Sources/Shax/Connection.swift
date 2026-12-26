@@ -30,13 +30,12 @@ struct ConnectionView: View {
     let model: AppModel
     @State private var confirmDisconnect = false
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var p: Paint { Paint(scheme) }
 
     var body: some View {
         Group {
             if model.empty {
-                AddPrompt(model: model)
+                AddPrompt(model: model).transition(.opacity)
             } else {
                 GeometryReader { geo in
                     let width = geo.size.width
@@ -48,9 +47,10 @@ struct ConnectionView: View {
                         others.padding(.horizontal, 27).padding(.top, 12)
                         Spacer(minLength: 0)
                     }
-                }
+                }.transition(.opacity)
             }
         }
+        .smoothly(Motion.settle, model.empty)
         .overlay(alignment: .topTrailing) {
             SymbolButton(symbol: "gearshape", label: "Settings", background: p.glass) {
                 model.page = .settings
@@ -65,7 +65,7 @@ struct ConnectionView: View {
             model.browse()
         } label: {
             ZStack { MapArea(code: code, w: w, h: h, large: true).id(code).transition(.opacity) }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: code)
+                .smoothly(Motion.map, code)
                 .connectionTint(model.linkState)
                 .overlay(alignment: .leading) {
                     VStack(alignment: .leading, spacing: 5) {
@@ -74,11 +74,12 @@ struct ConnectionView: View {
                                 .lineLimit(1).minimumScaleFactor(0.56)
                             Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
                                 .frame(width: 27, height: 27).background(p.glass, in: Circle())
+                                .hoverFill(Circle())
                         }
                         Text(model.serverLine).font(.system(size: 16, weight: .medium)).foregroundStyle(p.subtitle)
                             .lineLimit(1).truncationMode(.middle).padding(.leading, 2)
                     }.frame(maxWidth: w * 0.48, alignment: .leading).foregroundStyle(p.title).padding(.leading, 32)
-                        .offset(y: -9)
+                        .offset(y: -9).contentTransition(.opacity).smoothly(Motion.map, code)
                 }
         }.buttonStyle(.plain).help("Choose a location or server")
             .overlay(alignment: .bottomLeading) {
@@ -90,7 +91,7 @@ struct ConnectionView: View {
                             .system(size: 13, weight: .medium)
                         )
                         .padding(.horizontal, 12).frame(height: 30).foregroundStyle(p.title).background(
-                            p.glass, in: Capsule())
+                            p.glass, in: Capsule()).hoverFill(Capsule())
                     }.buttonStyle(Tap()).padding(.leading, 33).padding(.bottom, 32)
                 }
             }
@@ -107,7 +108,7 @@ struct ConnectionView: View {
                         Text(model.menuStatus).font(.system(size: 18, weight: .semibold))
                         Text(model.linkNote).font(.system(size: 13.5)).monospacedDigit().foregroundStyle(p.muted)
                             .minimumScaleFactor(0.85)
-                    }.lineLimit(1)
+                    }.lineLimit(1).contentTransition(.opacity).smoothly(Motion.hover, model.linkState)
                 }.frame(height: 46)
             }.buttonStyle(Tap()).help("Connection details and traffic")
             if let loss = model.loss { LossControls(model: model, loss: loss) }
@@ -124,7 +125,7 @@ struct ConnectionView: View {
             ) {
                 if model.sharing { confirmDisconnect = true } else { model.toggleConnection() }
             }
-        }.padding(.horizontal, 27).frame(height: 91)
+        }.padding(.horizontal, 27).frame(height: 91).smoothly(Motion.page, model.linkState)
     }
 
     /// Everywhere except here: the map already shows the current location.
@@ -151,7 +152,7 @@ struct ConnectionView: View {
                 ForEach(others.count..<max(3, others.count), id: \.self) { _ in
                     Color.clear.frame(maxWidth: .infinity)
                 }
-            }.frame(height: 48)
+            }.frame(height: 48).smoothly(Motion.settle, others.map(\.id))
         }
     }
 }
@@ -178,10 +179,11 @@ private struct LocationButton: View {
                 if server.latency != nil {
                     Text(server.delayText).font(.system(size: 12.5)).monospacedDigit()
                         .foregroundStyle(server.latency == 0 ? p.red : p.muted).fixedSize()
+                        .contentTransition(.numericText()).smoothly(Motion.settle, server.latency)
                 }
             }
             .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: 48)
-            .background(p.paper, in: shape).overlay(shape.strokeBorder(p.line, lineWidth: 1))
+            .background(p.paper, in: shape).overlay(shape.strokeBorder(p.line, lineWidth: 1)).hoverFill(shape)
         }
         .buttonStyle(Tap()).disabled(model.busy)
         .help("\(verb) \(model.quickTitle(for: server))")

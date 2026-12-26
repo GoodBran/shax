@@ -1,13 +1,13 @@
 <h1>Privacy</h1>
 <p class="lead">Span works without an account. The app has no advertising, analytics SDK, or Span-operated traffic relay.</p>
 <h2>On your Mac</h2>
-<p>Span stores subscription links and names, server settings, recent server IDs, location preferences, device addresses, and rules in an encrypted file. The key lives in your login Keychain. Span keeps the key in memory after opening or saving profiles until you quit.</p>
+<p>Span stores subscription links and names, server settings, recent server IDs, location preferences, device addresses, rules, and imported rule lists in encrypted files. The key lives in your login Keychain. Span keeps the key in memory after opening or saving profiles until you quit.</p>
 <p>The proxy engine needs readable profiles. Span creates temporary files when you import, test, or connect and removes them during normal shutdown. A forced quit can leave these files behind.</p>
 <p>The map is bundled with the app. Span identifies locations from provider labels and any corrections you make. It doesn’t send your server list or IP address to a geolocation service.</p>
 <h2>Network Helper</h2>
 <p>With your approval, Span registers a privileged helper to manage TUN, System Proxy, and Gateway. It receives local network settings and device access information. Subscription links and server credentials stay in the regular app and its proxy engine. You can <a href="/support/#helper">remove the helper</a> when disconnected.</p>
 <h2>Network requests</h2>
-<p>Importing or refreshing a subscription link contacts your provider. Scheduled refreshes run while Span is open and disconnected. Testing latency sends a request to <code>www.gstatic.com</code> through each server being tested. The rule checker works locally.</p>
+<p>Importing or refreshing a subscription link contacts your provider. Scheduled refreshes run while Span is open and disconnected. Importing or refreshing a rule list contacts the site in its link, through your selected server while connected. Rule lists also refresh on their schedule while connected. Testing latency sends a request to <code>www.gstatic.com</code> through each server being tested. The rule checker works locally.</p>
 <p>Connections use the servers you choose. Their operators and the sites you visit can see network information. TUN and Gateway use Cloudflare and Google for DNS over HTTPS. Use a provider you trust and review its policies.</p>
 <h2>Removing profiles</h2>
 <p>Disconnect, open <strong>Settings → Subscriptions</strong>, and choose <strong>Remove</strong> from a subscription’s menu. This removes that subscription and its servers from Span. Other settings and any independent backups remain.</p>

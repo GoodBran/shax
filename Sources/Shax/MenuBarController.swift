@@ -5,8 +5,22 @@ import UserNotifications
 @MainActor
 final class ShaxDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private var menuBar: MenuBarController?
+    private var install: (() -> Void)?
+    private var launched = false
 
-    func installMenuBar(model: AppModel, openWindow: OpenWindowAction) {
+    /// The icon doesn't wait for the main window. macOS opens none when Span starts in the background.
+    func prepareMenuBar(model: AppModel, openWindow: OpenWindowAction) {
+        guard install == nil else { return }
+        install = { [weak self] in self?.installMenuBar(model: model, openWindow: openWindow) }
+        if launched { install?() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        launched = true
+        install?()
+    }
+
+    private func installMenuBar(model: AppModel, openWindow: OpenWindowAction) {
         guard menuBar == nil else { return }
         menuBar = MenuBarController(model: model) { openWindow(id: "main") }
         if Bundle.main.bundleURL.pathExtension == "app" { UNUserNotificationCenter.current().delegate = self }
@@ -57,13 +71,18 @@ enum MenuBarClick {
 }
 
 /// AppKit delivers secondary and modifier clicks directly to our own button.
-/// Nothing monitors input globally or polls the proxy from the menu bar.
+/// Nothing polls the proxy from the menu bar.
 @MainActor
-final class MenuBarController: NSObject, NSPopoverDelegate {
+final class MenuBarController: NSObject {
     let model: AppModel
     private var options: MenuBarOptions { model.menuOptions }
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private let popover = NSPopover()
+    private lazy var panel = QuickPanel { [unowned self] in
+        QuickCard(
+            model: model, options: options,
+            toggle: { [weak self] in self?.toggle() },
+            open: { [weak self] page in self?.show(page) })
+    }
     private let openWindow: () -> Void
     private var animation: Task<Void, Never>?
     private var frame = 0
@@ -75,12 +94,16 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.model = model
         self.openWindow = openWindow
         super.init()
-        popover.behavior = .transient
-        popover.delegate = self
+        for change in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self, selector: #selector(placeChanged), name: change, object: nil)
+        }
+        panel.didClose = { [weak self] in self?.item.button?.highlight(false) }
         if let button = item.button {
             button.target = self
             button.action = #selector(clicked)
-            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            // Open on the press, as system menus do.
+            button.sendAction(on: [.leftMouseDown, .leftMouseUp, .rightMouseDown])
             if model.isDemo {
                 button.title = "Demo"
                 button.imagePosition = .imageLeading
@@ -160,12 +183,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     @objc private func clicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
-        switch MenuBarClick(right: event?.type == .rightMouseUp, modifiers: event?.modifierFlags ?? []) {
+        if event?.type == .leftMouseUp { return highlight() }
+        switch MenuBarClick(right: event?.type == .rightMouseDown, modifiers: event?.modifierFlags ?? []) {
         case .context:
-            popover.performClose(nil)
+            panel.close()
             contextMenu().popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.maxY + 3), in: sender)
         case .toggle:
-            popover.performClose(nil)
+            panel.close()
             toggle()
         case .panel:
             showPanel()
@@ -173,29 +197,29 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func showPanel() {
-        guard let button = item.button else { return }
-        if popover.isShown { popover.performClose(nil); return }
-        let view = QuickControls(
-            model: model, options: options,
-            toggle: { [weak self] in self?.toggle() },
-            open: { [weak self] page in self?.show(page) })
-        let hosting = NSHostingController(rootView: view)
-        hosting.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = hosting
-        popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        button.highlight(true)
-        hosting.view.window?.makeKey()
+        guard let button = item.button, let window = button.window else { return }
+        if panel.isOpen { panel.close(); return }
+        // Its window is as tall as the menu bar, so the panel clears the bar and not just the icon.
+        let icon = window.frame
+        let screen = (window.screen ?? .main)?.frame ?? icon
+        panel.open(under: icon, in: screen, at: NSApp.currentEvent?.timestamp ?? ProcessInfo.processInfo.systemUptime)
+        highlight()
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        item.button?.highlight(false)
-        // Drop the chart and timeline, and start at the main panel next time.
-        popover.contentViewController = nil
+    /// The button clears its highlight when the mouse comes up, so set it again afterwards.
+    private func highlight() {
+        item.button?.highlight(panel.isOpen)
+        Task { [weak self] in
+            guard let self else { return }
+            item.button?.highlight(panel.isOpen)
+        }
     }
+
+    // The panel can appear on any desktop, but shouldn't follow you to the next one, or into another app.
+    @objc private func placeChanged() { panel.close() }
 
     private func show(_ page: Page?) {
-        popover.performClose(nil)
+        panel.close()
         if let page, model.panel == nil { model.page = page }
         openWindow()
         NSApp.activate()
@@ -203,7 +227,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     func confirmStopIfSharing(quitting: Bool) -> Bool {
         guard model.sharing, !model.isDemo else { return true }
-        popover.performClose(nil)
+        panel.close(animated: false)
         let alert = NSAlert()
         alert.messageText = quitting ? "Stop Gateway and quit?" : "Stop Gateway and disconnect?"
         alert.informativeText = "Restore each device’s router and DNS settings before disconnecting."
@@ -234,7 +258,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         if !model.empty {
             let title = model.connecting ? "Cancel Connecting" : model.operation ?? model.toggleTitle
             add(title, #selector(toggle), enabled: model.canToggleConnection)
-            add("Locations…", #selector(servers), enabled: model.panel == nil)
+            add("Locations", #selector(servers), enabled: model.panel == nil)
             menu.addItem(.separator())
         }
         add("Show Speeds in Menu Bar", #selector(toggleSpeeds)).state = options.showSpeeds ? .on : .off

@@ -34,7 +34,7 @@ struct QuickControls: View {
             if model.empty {
                 AppMark(size: 58).padding(.top, 26)
                 Text(model.menuStatus).font(.title3.bold()).padding(.top, 12)
-                Action(name: "Set Up \(model.appName)…", kind: .primary) { open(.connection) }.padding(19)
+                Action(name: "Set Up \(model.appName)", kind: .primary) { open(.connection) }.padding(19)
             } else {
                 overview
             }
@@ -47,7 +47,9 @@ struct QuickControls: View {
                     SymbolButton(symbol: "xmark", label: "Dismiss", size: 11) { model.problem = nil }
                 }.font(.callout).padding(13)
             }
-        }.frame(width: 338).fixedSize(horizontal: false, vertical: true)
+        }.frame(width: QuickCard.width).fixedSize(horizontal: false, vertical: true)
+            .smoothly(Motion.settle, model.linkState).smoothly(Motion.settle, model.problem)
+            .smoothly(Motion.settle, model.otherServers.map(\.id))
     }
 
     private var overview: some View {
@@ -57,15 +59,16 @@ struct QuickControls: View {
                 Button(action: toggle) {
                     Text(model.toggleTitle).font(.system(size: 14.5, weight: .semibold)).foregroundStyle(.white)
                         .frame(maxWidth: .infinity).frame(height: 40).background(Color(0x0067E9), in: Capsule())
+                        .hoverFill(Capsule(), .white.opacity(0.13))
                 }.buttonStyle(Tap()).dimsWhenDisabled().disabled(!model.canToggleConnection)
-                    .padding(.horizontal, 16).padding(.bottom, 14)
+                    .padding(.horizontal, 16).padding(.bottom, 14).transition(.swap)
             } else if model.linkState == .connected {
-                speeds.padding(.horizontal, 16).padding(.bottom, 14)
+                speeds.padding(.horizontal, 16).padding(.bottom, 14).transition(.swap)
             } else {
                 let modes: [Mode] = [.tun, .system, .local]
                 Tabs(names: modes.map(\.rawValue), selected: modes.firstIndex(of: model.mode) ?? 0, width: 98) {
                     i in model.prefs.mode = modes[i]
-                }.disabled(model.busy || model.panel != nil).padding(.bottom, 14)
+                }.disabled(model.busy || model.panel != nil).padding(.bottom, 14).transition(.swap)
             }
             Line()
             if !model.otherServers.isEmpty {
@@ -73,12 +76,12 @@ struct QuickControls: View {
                 Line()
             }
             HStack {
-                link(model.sharing ? "Gateway…" : "Share…") { open(.gateway) }
+                link(model.sharing ? "Gateway" : "Share") { open(.gateway) }
                 Spacer()
-                link("Settings…") { open(.settings) }
+                link("Settings") { open(.settings) }
                 Spacer()
                 link("Open \(model.appName)") { open(.connection) }
-            }.padding(.horizontal, 10).padding(.vertical, 6)
+            }.padding(.horizontal, 10).padding(.vertical, 8)
         }
     }
 
@@ -89,11 +92,11 @@ struct QuickControls: View {
                 Text(model.menuStatus).font(.system(size: 16, weight: .semibold))
                 Text(model.linkState == .lost ? AppModel.lossNote : place).font(.system(size: 13))
                     .foregroundStyle(p.muted).minimumScaleFactor(0.85).truncationMode(.middle)
-            }.lineLimit(1)
+            }.lineLimit(1).contentTransition(.opacity).smoothly(Motion.hover, model.linkState)
             Spacer(minLength: 0)
             if let loss = model.loss {
                 // Line the glyph up with the edge, not its larger click target.
-                LossControls(model: model, loss: loss).padding(.trailing, -10)
+                LossControls(model: model, loss: loss).padding(.trailing, -10).transition(.swap)
             } else {
                 // Turning it off while connecting cancels.
                 Toggle(
@@ -102,7 +105,7 @@ struct QuickControls: View {
                         get: { model.linkState == .connected || model.linkState == .connecting }, set: { _ in toggle() })
                 )
                 .toggleStyle(PillSwitch())
-                .disabled(!model.canToggleConnection).help(model.toggleTitle)
+                .disabled(!model.canToggleConnection).help(model.toggleTitle).transition(.swap)
             }
         }.frame(height: 40)
     }
@@ -139,9 +142,11 @@ struct QuickControls: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(name).font(.system(size: 12)).foregroundStyle(p.muted)
             Text(Rates.speed(value)).font(.system(size: 16, weight: .semibold)).monospacedDigit()
+                .contentTransition(.numericText(value: value)).smoothly(Motion.settle, value)
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.vertical, 8)
         .background(p.wash, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .hoverFill(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -149,8 +154,9 @@ struct QuickControls: View {
         let counts = Dictionary(grouping: model.servers, by: model.prefs.region).mapValues(\.count)
         let verb = model.linkState == .connected ? "Switch to" : "Connect to"
         return VStack(alignment: .leading, spacing: 0) {
-            Text(model.linkState == .lost ? "Or connect to" : verb).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(p.muted).padding(.horizontal, 12).padding(.vertical, 4)
+            let title = model.linkState == .lost ? "Or connect to" : verb
+            Text(title).font(.system(size: 12, weight: .semibold))
+                .id(title).transition(.swap).foregroundStyle(p.muted).padding(.horizontal, 12).padding(.vertical, 4)
             ForEach(model.otherServers) { server in
                 let code = model.prefs.region(for: server)
                 let count = counts[code] ?? 1
@@ -168,7 +174,8 @@ struct QuickControls: View {
 
     private func link(_ name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(name).font(.system(size: 13.5, weight: .medium)).padding(.horizontal, 10).frame(height: 36)
+            Text(name).font(.system(size: 13.5, weight: .medium)).padding(.horizontal, 10).frame(height: 32)
+                .hoverFill(RoundedRectangle(cornerRadius: 9, style: .continuous))
         }.buttonStyle(Tap())
     }
 }

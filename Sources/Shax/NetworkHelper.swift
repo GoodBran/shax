@@ -72,7 +72,7 @@ struct NetworkHelperSheet: View {
             if busy { ProgressView("Checking helper…").controlSize(.small) }
             HStack(spacing: 12) {
                 if status == .enabled || status == .requiresApproval {
-                    Action(name: "Remove Helper…", enabled: !busy && !model.locked) { confirmingRemoval = true }
+                    Action(name: "Remove Helper", enabled: !busy && !model.locked) { confirmingRemoval = true }
                 }
                 if verified {
                     Action(name: "Done", kind: .primary, wide: 100) { dismiss() }.keyboardShortcut(.defaultAction)
@@ -106,7 +106,7 @@ struct NetworkHelperSheet: View {
         switch status {
         case .enabled: "Check Again"
         case .requiresApproval: "Open System Settings"
-        default: "Set Up…"
+        default: "Set Up"
         }
     }
 

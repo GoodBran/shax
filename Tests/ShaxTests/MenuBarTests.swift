@@ -13,6 +13,37 @@ import Testing
     #expect(MenuBarClick(right: false, modifiers: [.control, .option]) == .context)
 }
 
+@Test @MainActor func menuBarPanelOpensOverFullScreenApps() {
+    #expect(QuickPanel.behavior.isSuperset(of: [.canJoinAllSpaces, .fullScreenAuxiliary]))
+}
+
+@Test @MainActor func menuBarPanelIgnoresOnlyTheClickThatClosedIt() {
+    let model = AppModel(settings: samplePrefs())
+    let panel = QuickPanel { QuickCard(model: model, options: model.menuOptions, toggle: {}, open: { _ in }) }
+    let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
+    let icon = NSRect(x: 700, y: 870, width: 30, height: 30)
+    var closed = 0
+    panel.didClose = { closed += 1 }
+    // Opening from the keyboard or a script may come without a mouse event.
+    panel.open(under: icon, in: screen, at: 0)
+    #expect(panel.isOpen)
+    panel.close(animated: false)
+    panel.close(animated: false)
+    #expect(!panel.isOpen && closed == 1)
+}
+
+@Test func menuBarPanelStaysUnderItsIconAndOnScreen() {
+    let screen = NSRect(x: 1470, y: -124, width: 1920, height: 1080)
+    func left(_ x: CGFloat) -> CGFloat {
+        QuickPanel.place(under: NSRect(x: x, y: 926, width: 34, height: 30), in: screen).x
+    }
+    #expect(left(2473) == 2490 - QuickCard.width / 2)
+    #expect(left(1475) == screen.minX + 8 && left(3380) == screen.maxX - 8 - QuickCard.width)
+    // A hidden menu bar reports an icon above the screen.
+    let hidden = QuickPanel.place(under: NSRect(x: 2473, y: 980, width: 34, height: 30), in: screen)
+    #expect(hidden.y == screen.maxY - 5)
+}
+
 @Test @MainActor func recentChoicesAreSealedBoundedAndSurviveRestart() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Destination {
-    fileprivate var symbol: String {
+    var symbol: String {
         switch self {
         case .proxy: "arrow.triangle.turn.up.right.circle.fill"
         case .direct: "arrow.right.circle.fill"
@@ -15,7 +15,7 @@ extension Destination {
         case .block: "Deny the connection"
         }
     }
-    fileprivate func color(_ p: Paint) -> Color {
+    func color(_ p: Paint) -> Color {
         switch self {
         case .proxy: p.accent
         case .direct: p.green
@@ -26,7 +26,6 @@ extension Destination {
 
 struct RulesView: View {
     @Bindable var model: AppModel
-    @State private var lookup = ""
     @Environment(\.colorScheme) private var scheme
     private var p: Paint { Paint(scheme) }
     private var active: Bool { model.prefs.policy == .rules }
@@ -39,7 +38,7 @@ struct RulesView: View {
                 InfoButton(
                     title: "Domain Rules",
                     text:
-                        "Rules include subdomains. The most specific match wins. Direct skips the proxy. Block stops the connection."
+                        "Rules include subdomains. Among your own rules, the most specific match wins. Direct skips the proxy. Block stops the connection."
                 )
                 Spacer()
                 Tabs(names: ["Use Rules", "Proxy All"], selected: active ? 0 : 1, width: 95) { i in
@@ -54,8 +53,8 @@ struct RulesView: View {
                         HStack(spacing: 12) {
                             Text(rule.domain).lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            tag(rule.destination)
-                            if editable { NextArrow() }
+                            RouteTag(destination: rule.destination)
+                            NextArrow().opacity(editable ? 1 : 0)
                         }.frame(height: 41)
                     }.buttonStyle(Tap()).disabled(!editable).help(rule.domain)
                     Line()
@@ -64,47 +63,13 @@ struct RulesView: View {
                     Action(name: "Add Rule", symbol: "plus", kind: .text, enabled: editable) { model.panel = .addRule }
                     Spacer()
                     Text("Default route").foregroundStyle(p.muted).font(.system(size: 13))
-                    if editable {
-                        Picker("Default route", selection: $model.prefs.defaultPath) {
-                            ForEach(Destination.allCases, id: \.self) { choice in
-                                Label(choice.rawValue, systemImage: choice.symbol).tag(choice)
-                            }
-                        }.labelsHidden().fixedSize()
-                    } else {
-                        tag(model.prefs.defaultPath)
-                    }
+                    RoutePicker(title: "Default route", destination: $model.prefs.defaultPath).disabled(!editable)
                 }.frame(height: 44)
             }.opacity(active ? 1 : 0.55)
-            Text("Check a domain").font(.system(size: 15, weight: .semibold)).padding(.top, 3)
-            Field(hint: "Domain name", value: $lookup, icon: "magnifyingglass")
-                .help("Check a domain locally without visiting the site")
-            HStack(spacing: 10) {
-                if lookup.isEmpty {
-                    Text("Enter a domain to see its route.").foregroundStyle(p.muted)
-                } else if let domain = Rule.domain(from: lookup), let destination = model.prefs.route(for: domain) {
-                    tag(destination)
-                    let match = model.prefs.matchingRule(for: domain)
-                    Text(
-                        active
-                            ? (match.map { "Matches \($0.domain)" } ?? "Uses the default route")
-                            : "Proxy All overrides the saved rules."
-                    )
-                    .foregroundStyle(p.muted).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    if destination == .proxy {
-                        Text(model.selected?.city ?? "No server").lineLimit(1).foregroundStyle(p.muted)
-                            .frame(maxWidth: 160, alignment: .trailing)
-                    }
-                } else {
-                    Text("Enter a valid domain.").foregroundStyle(p.muted)
-                }
-            }.font(.system(size: 13)).padding(.leading, 3)
+                .smoothly(Motion.slide, active).smoothly(Motion.settle, model.prefs.rules.map(\.id))
+            RuleListSection(model: model).opacity(active ? 1 : 0.55).smoothly(Motion.slide, active)
+            RouteCheck(model: model)
         }
-    }
-
-    private func tag(_ destination: Destination) -> some View {
-        Label(destination.rawValue, systemImage: destination.symbol).foregroundStyle(destination.color(p))
-            .font(.system(size: 13, weight: .medium))
     }
 }
 

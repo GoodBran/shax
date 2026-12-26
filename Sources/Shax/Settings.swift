@@ -8,23 +8,28 @@ struct PreferencesView: View {
     @Environment(\.colorScheme) private var scheme
     private var p: Paint { Paint(scheme) }
     private let tabs: [Page] = [.settings, .subscriptions, .rules]
+    @State private var lastTab = Page.settings
+    /// Stay on the same tab while another page covers this one.
+    private var tab: Page { model.page.flatMap { tabs.contains($0) ? $0 : nil } ?? lastTab }
 
     var body: some View {
         VStack(spacing: 0) {
             TitleBar(model: model, title: "Settings")
             Tabs(
                 names: ["Connection", "Subscriptions", "Rules"],
-                selected: tabs.firstIndex(of: model.page ?? .settings) ?? 0, width: 128
+                selected: tabs.firstIndex(of: tab) ?? 0, width: 128
             ) {
+                // Choosing Subscriptions again goes back to the list.
+                if tabs[$0] == tab { model.openFeed = nil }
                 model.page = tabs[$0]
             }.padding(.top, 4).padding(.bottom, 17)
-            Group {
-                switch model.page {
+            Pager(pages: tabs, current: tab) { page in
+                switch page {
                 case .subscriptions: SubscriptionsView(model: model)
                 case .rules: RulesView(model: model)
                 default: connection
                 }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            }.onChange(of: tab, initial: true) { lastTab = tab }
             if model.connected {
                 HStack {
                     Label(
@@ -54,7 +59,7 @@ struct PreferencesView: View {
                 mode(
                     .local, "point.3.connected.trianglepath.dotted",
                     "Only use the proxy in apps you configure yourself.")
-            }
+            }.smoothly(Motion.page, model.mode)
             RowGroup {
                 Button {
                     model.panel = .networkHelper
@@ -62,7 +67,7 @@ struct PreferencesView: View {
                     HStack(spacing: 11) {
                         Detail(
                             name: "Network Helper",
-                            value: model.isDemo ? "Simulated" : model.helperEnabled ? "Enabled" : "Set Up…",
+                            value: model.isDemo ? "Simulated" : model.helperEnabled ? "Enabled" : "Set Up",
                             symbol: "shield", height: 47)
                         if !model.isDemo { NextArrow() }
                     }

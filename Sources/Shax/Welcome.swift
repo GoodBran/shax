@@ -17,8 +17,8 @@ struct MapIntro: View {
     var body: some View {
         let land = Atlas.shared.world
         ZStack {
-            land.fill(p.dark ? Color(0x325C83) : Color(0xA9D8F8), style: FillStyle(eoFill: true))
-            land.stroke(p.dark ? Color(0x4978A4) : Color(0xD9F0FF), lineWidth: 0.6)
+            land.fill(p.dark ? Color(0x3E4247) : Color(0xA9D8F8), style: FillStyle(eoFill: true))
+            land.stroke(p.dark ? Color(0x5A5F66) : Color(0xD9F0FF), lineWidth: 0.6)
             ForEach(
                 [
                     CGPoint(x: 109, y: 109), CGPoint(x: 221, y: 215), CGPoint(x: 333, y: 88), CGPoint(x: 610, y: 115),
@@ -43,7 +43,7 @@ struct MapIntro: View {
         }.frame(width: 694, height: 295)
             .frame(maxWidth: .infinity).background(
                 LinearGradient(
-                    colors: p.dark ? [Color(0x173A5D), Color(0x192739)] : [Color(0xD8EFFD), Color(0xFCFDFF)],
+                    colors: p.dark ? [Color(0x1F3448), Color(0x1E1E1E)] : [Color(0xD8EFFD), Color(0xFCFDFF)],
                     startPoint: .top, endPoint: .bottom)
             ).clipped()
             .mask(

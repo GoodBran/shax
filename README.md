@@ -14,7 +14,7 @@ One signed, notarized app for **Apple silicon and Intel** Macs running **macOS 2
 2. Choose **Add Link** or **Import File**. Review your subscription, then choose a location and server.
 3. Click **Connect**. TUN, System Proxy, and Gateway require the [Network Helper](https://span.goodbran.com/support/#helper). For individual apps without administrator approval, use Local Proxy.
 
-Span uses provider labels and an offline map to group servers. Correct any location with the map button beside a server. Set domain rules in **Settings → Rules**.
+Span uses provider labels and an offline map to group servers. Correct any location with the map button beside a server. Set domain rules in **Settings → Rules**, or import a Clash, Surge-style or plain rule list from a link or file.
 
 TUN and [Gateway](https://span.goodbran.com/support/#gateway) are experimental. Gateway shares IPv4 with selected devices or everyone on a trusted private subnet, including guests.
 

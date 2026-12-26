@@ -9,10 +9,14 @@ struct SpanApp: App {
     @State private var searchRequest = 0
 
     var body: some Scene {
+        delegate.prepareMenuBar(model: model, openWindow: openWindow)
+        return scenes
+    }
+
+    @SceneBuilder private var scenes: some Scene {
         Window(Text(model.appName), id: "main") {
             MainView(model: model, searchRequest: searchRequest)
                 .frame(minWidth: 694, minHeight: 552)
-                .onAppear { delegate.installMenuBar(model: model, openWindow: openWindow) }
                 .task {
                     #if DEBUG
                         if IllustrationExport.isRunning {
@@ -104,14 +108,17 @@ struct MainView: View {
 
     var body: some View {
         let p = Paint(scheme)
-        Group {
-            switch model.page ?? .connection {
-            case .connection: ConnectionView(model: model)
-            case .servers: ServersView(model: model, searchRequest: searchRequest)
-            case .gateway: GatewayView(model: model)
-            case .subscriptions, .rules, .settings: PreferencesView(model: model)
+        let page = model.page ?? .connection
+        ZStack {
+            switch page {
+            case .connection: arriving(ConnectionView(model: model))
+            case .servers: arriving(ServersView(model: model, searchRequest: searchRequest))
+            case .gateway: arriving(GatewayView(model: model))
+            case .subscriptions, .rules, .settings: arriving(PreferencesView(model: model))
             }
         }
+        // Settings changes its own tabs, below a title that stays put.
+        .smoothly(Motion.page, [.subscriptions, .rules].contains(page) ? .settings : page)
         .font(.system(size: 14))
         .foregroundStyle(p.strong)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -140,6 +147,10 @@ struct MainView: View {
                 if let feed = model.prefs.feeds.first(where: { $0.id == id }) {
                     SubscriptionEditor(model: model, feed: feed)
                 }
+            case .server(let id):
+                if let server = model.servers.first(where: { $0.id == id }), let feed = model.prefs.feed(of: id) {
+                    ServerDetails(model: model, server: server, feed: feed)
+                }
             case .region(let id):
                 if let server = model.servers.first(where: { $0.id == id }) {
                     VStack(alignment: .leading, spacing: 18) {
@@ -157,6 +168,11 @@ struct MainView: View {
                     AddRule(model: model, rule: rule)
                 }
             case .addRule: AddRule(model: model)
+            case .addRuleList: AddRuleList(model: model)
+            case .editRuleList(let id):
+                if let list = model.prefs.ruleLists?.first(where: { $0.id == id }) {
+                    EditRuleList(model: model, list: list)
+                }
             case .details: ConnectionDetails(model: model)
             }
         }
@@ -172,6 +188,10 @@ struct MainView: View {
         }
     }
 
+    private func arriving(_ page: some View) -> some View {
+        page.frame(maxWidth: .infinity, maxHeight: .infinity).background(Paint(scheme).background)
+            .zIndex(Double(model.visits)).transition(.cover)
+    }
 }
 
 /// An empty toolbar moves the window buttons in from the corner, level with Span's own.

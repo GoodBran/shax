@@ -17,49 +17,62 @@ struct SubscriptionsView: View {
     @Environment(\.colorScheme) private var scheme
     private var p: Paint { Paint(scheme) }
     @State private var removing: Subscription?
+    /// Keeps the page in place while it slides away.
+    @State private var lastFeed: UUID?
+
     var body: some View {
         if model.empty {
             AddPrompt(model: model)
         } else {
-            Pane {
-                HStack {
-                    Text("Subscriptions").font(.system(size: 20, weight: .semibold))
-                    Spacer()
-                    Action(
-                        name: model.operation ?? "Refresh All", symbol: "arrow.clockwise", kind: .text,
-                        enabled: model.canRefresh
-                    ) {
-                        model.refresh(model.prefs.feeds)
-                    }.padding(.trailing, 10)
-                    Action(
-                        name: "Add", symbol: "plus", kind: .primary,
-                        enabled: !model.locked && !model.isDemo && model.hasEngine
-                    ) {
-                        model.panel = .addSubscription
-                    }
+            Pager(pages: [nil] + [model.openFeed ?? lastFeed].filter { $0 != nil }, current: model.openFeed) { id in
+                if id == nil {
+                    list
+                } else if let feed = model.prefs.feeds.first(where: { $0.id == id }) {
+                    FeedPage(model: model, feed: feed)
                 }
-                RowGroup {
-                    ForEach(model.prefs.feeds) { feed in
-                        if feed.id != model.prefs.feeds.first?.id { Line().padding(.leading, 109) }
-                        row(feed)
-                    }
-                }
-                if model.isDemo {
-                    FieldHint(text: "Demo subscriptions reset when you quit.")
-                } else if !model.connected {
-                    Label("Scheduled updates run while Span is open and disconnected.", systemImage: "clock")
-                        .font(.system(size: 13)).foregroundStyle(p.muted)
+            }.onChange(of: model.openFeed, initial: true) { lastFeed = model.openFeed ?? lastFeed }
+        }
+    }
+
+    private var list: some View {
+        Pane {
+            HStack {
+                Text("Subscriptions").font(.system(size: 20, weight: .semibold))
+                Spacer()
+                Action(
+                    name: model.operation ?? "Refresh All", symbol: "arrow.clockwise", kind: .text,
+                    enabled: model.canRefresh
+                ) {
+                    model.refresh(model.prefs.feeds)
+                }.padding(.trailing, 10)
+                Action(
+                    name: "Add", symbol: "plus", kind: .primary,
+                    enabled: !model.locked && !model.isDemo && model.hasEngine
+                ) {
+                    model.panel = .addSubscription
                 }
             }
-            .alert(
-                "Remove \(removing?.name ?? "Subscription")?",
-                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing
-            ) { feed in
-                Button("Cancel", role: .cancel) {}
-                Button("Remove", role: .destructive) { model.remove(feed.id) }
-            } message: { _ in
-                Text("This removes the subscription and its servers from this Mac.")
+            RowGroup {
+                ForEach(model.prefs.feeds) { feed in
+                    if feed.id != model.prefs.feeds.first?.id { Line().padding(.leading, 109) }
+                    row(feed)
+                }
+            }.smoothly(Motion.settle, model.prefs.feeds.map(\.id))
+            if model.isDemo {
+                FieldHint(text: "Demo subscriptions reset when you quit.")
+            } else if !model.connected {
+                Label("Scheduled updates run while Span is open and disconnected.", systemImage: "clock")
+                    .font(.system(size: 13)).foregroundStyle(p.muted)
             }
+        }
+        .alert(
+            "Remove \(removing?.name ?? "Subscription")?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing
+        ) { feed in
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { model.remove(feed.id) }
+        } message: { _ in
+            Text("This removes the subscription and its servers from this Mac.")
         }
     }
 
@@ -69,7 +82,7 @@ struct SubscriptionsView: View {
         let code = selected ? model.regionCode : summary.codes.first ?? Regions.unknown
         return HStack(spacing: 11) {
             Button {
-                model.panel = .renameSubscription(feed.id)
+                model.openFeed = feed.id
             } label: {
                 HStack(spacing: 16) {
                     MapArea(code: code, w: 93, h: 64).clipShape(RoundedRectangle(cornerRadius: 12))
@@ -85,41 +98,28 @@ struct SubscriptionsView: View {
                             }
                         }
                         Text(summary.counts).font(.system(size: 13)).foregroundStyle(p.muted)
-                        if model.refreshFailures.contains(feed.id) {
-                            Label(
-                                "Update failed. Previous servers are still available.",
-                                systemImage: "exclamationmark.circle"
-                            )
-                            .font(.system(size: 12)).foregroundStyle(p.red)
-                        } else {
-                            TimelineView(.everyMinute) { _ in
-                                Text(
-                                    (feed.url == nil ? "Imported " : "Updated ")
-                                        + feed.updated.formatted(.relative(presentation: .named)))
-                            }.font(.system(size: 12)).foregroundStyle(p.muted)
-                        }
+                        FeedStatus(model: model, feed: feed)
                     }
                     Spacer()
                 }
-            }.buttonStyle(Tap()).help("Manage \(feed.name)").disabled(model.busy)
+            }.buttonStyle(Tap()).help("See servers in \(feed.name)")
             if feed.url != nil {
                 SymbolButton(symbol: "arrow.clockwise", label: "Refresh \(feed.name)", size: 14, background: p.wash) {
                     model.refresh([feed])
                 }.dimsWhenDisabled().disabled(!model.canRefresh)
             }
-            Menu("Manage Subscription", systemImage: "ellipsis") { actions(feed) }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).labelStyle(.iconOnly)
-                .fixedSize().frame(width: 31, height: 31).background(p.wash, in: Circle()).disabled(model.busy)
+            MoreMenu(label: "Manage \(feed.name)") { actions(feed) }
+            .dimsWhenDisabled().disabled(model.busy)
         }.frame(height: 97).contentShape(Rectangle()).contextMenu { actions(feed) }
     }
 
     @ViewBuilder private func actions(_ feed: Subscription) -> some View {
-        Button("Rename…", systemImage: "pencil") { model.panel = .renameSubscription(feed.id) }.disabled(model.busy)
+        Button("Edit", systemImage: "pencil") { model.panel = .renameSubscription(feed.id) }.disabled(model.busy)
         if feed.url != nil {
             Button("Refresh", systemImage: "arrow.clockwise") { model.refresh([feed]) }.disabled(!model.canRefresh)
         }
         Divider()
-        Button("Remove…", systemImage: "trash", role: .destructive) { removing = feed }.disabled(
+        Button("Remove", systemImage: "trash", role: .destructive) { removing = feed }.disabled(
             model.locked || model.isDemo)
     }
 }
@@ -150,7 +150,7 @@ struct SubscriptionEditor: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(feed.name).font(.system(size: 23, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     Text(summary.counts).foregroundStyle(p.muted)
-                    Text(summary.codes.prefix(8).map(Regions.flag).joined(separator: " ")).font(.system(size: 18))
+                    HStack(spacing: 5) { ForEach(summary.codes.prefix(8), id: \.self) { Flag(code: $0) } }
                 }
                 Spacer()
             }
@@ -177,7 +177,7 @@ struct SubscriptionEditor: View {
                     : "Refreshing keeps your routing rules and saved preferences.")
             HStack {
                 if !model.isDemo {
-                    Button("Remove Subscription…", role: .destructive) { removing = true }
+                    Button("Remove Subscription", role: .destructive) { removing = true }
                         .buttonStyle(.plain).foregroundStyle(p.red).dimsWhenDisabled().disabled(model.locked)
                 }
                 Spacer()

@@ -66,7 +66,7 @@ struct AddSubscription: View {
                             errorText = nil
                         }
                     } else if localFile != nil {
-                        Action(name: "Choose…", kind: .text) { chooseFile = true }
+                        Action(name: "Choose", kind: .text) { chooseFile = true }
                     }
                 }.frame(height: 72)
                 Line()
@@ -75,15 +75,18 @@ struct AddSubscription: View {
                     Spacer()
                     Field(hint: suggestedName ?? "Optional", value: $name).frame(width: 308)
                 }.frame(height: 54)
-                if localFile == nil && !isShare {
-                    Line()
-                    HStack {
-                        Text("Refresh")
-                        Spacer()
-                        RefreshPicker(refresh: $refresh)
-                    }.frame(height: 48)
-                }
-            }.disabled(model.busy)
+                Line()
+                // This row stays, so changing tabs never resizes the sheet.
+                HStack {
+                    Text("Refresh")
+                    Spacer()
+                    if localFile == nil && !isShare {
+                        RefreshPicker(refresh: $refresh).transition(.opacity)
+                    } else {
+                        Text("Links only").foregroundStyle(p.muted).transition(.opacity)
+                    }
+                }.frame(height: 48)
+            }.disabled(model.busy).smoothly(Motion.slide, localFile)
             if let pending {
                 summary(pending)
             } else if !link.isEmpty && !valid {

@@ -123,7 +123,7 @@ struct LocationGroup: Identifiable {
 
 extension Preferences {
     func region(for server: Server) -> String {
-        regionOverrides?[server.id] ?? Regions.infer(server.city)
+        regionOverrides?[server.id] ?? Regions.infer(server.original ?? server.city)
     }
     mutating func setRegion(_ code: String?, for id: String) {
         guard servers.contains(where: { $0.id == id }) else { return }

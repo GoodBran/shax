@@ -30,9 +30,12 @@ enum Refresh: String, CaseIterable, Codable {
 }
 struct Server: Identifiable, Equatable, Codable, Sendable {
     let id: String
-    let city: String
+    /// The name on screen.
+    var city: String
     let transport: String
     var latency: Int?
+    /// The provider's name, when someone chose another.
+    var original: String?
     var location: String { city }
     var delayText: String {
         guard let latency else { return "—" }
@@ -45,7 +48,16 @@ struct Subscription: Identifiable, Codable, Sendable {
     var name: String
     var url: URL?
     var payload: Data
+    /// The servers on offer. Notes and removed servers stay in `provided`.
     var servers: [Server] = []
+    // Everything below is missing from older sealed profiles.
+    var provided: [Server]?
+    var removed: Set<String>?
+    /// Names that only carry information, such as when the plan ends.
+    var noted: Set<String>?
+    /// Where someone corrected Span's guess about what is a note.
+    var noteChoices: [String: Bool]?
+    var edits: [String: ServerEdit]?
     var refresh: Refresh = .daily
     var updated: Date = .now
     /// Fastest first, then untested servers, then failures. Ties keep the provider's order.
@@ -143,11 +155,13 @@ struct Rule: Identifiable, Codable {
 enum Panel: Identifiable, Hashable {
     case editRule(UUID)
     case region(String)
+    case server(String)
     case networkHelper
     case addSubscription
     case importProfile(URL)
     case renameSubscription(UUID)
-    case deviceSetup, addDevice, addRule, details
+    case editRuleList(UUID)
+    case deviceSetup, addDevice, addRule, addRuleList, details
     var id: Self { self }
 }
 
@@ -169,6 +183,10 @@ struct Preferences: Codable, Sendable {
     var allDevicesNetwork: Link?
     var rules: [Rule] = []
     var defaultPath: Destination = .proxy
+    // Checked in this order, after someone's own rules. Missing from older sealed profiles.
+    var ruleLists: [RuleList]?
+    /// Subscriptions whose own rules are in use, checked last.
+    var providerRules: Set<UUID>?
 
     var servers: [Server] { feeds.flatMap(\.servers) }
     var selected: Server? {
@@ -214,7 +232,9 @@ struct Preferences: Codable, Sendable {
 
     mutating func pruneServerHistory() {
         let available = Set(servers.map(\.id))
-        regionOverrides = regionOverrides?.filter { available.contains($0.key) }
+        // A removed server keeps its location in case it comes back.
+        let provided = Set(feeds.flatMap { $0.provided ?? $0.servers }.map(\.id))
+        regionOverrides = regionOverrides?.filter { provided.contains($0.key) }
         recentServerIDs?.removeAll { !available.contains($0) }
         homeOrder?.removeAll { !available.contains($0) }
     }
@@ -230,18 +250,34 @@ struct Preferences: Codable, Sendable {
         guard let name = Rule.hostname(domain) else { return nil }
         return matchingRule(for: name)?.destination ?? fallback
     }
-    var coreRules: [String] {
-        orderedRules.map { "DOMAIN-SUFFIX,\($0.domain),\($0.destination.target)" } + ["MATCH,\(fallback.target)"]
+    /// Lists that take part, in order.
+    var activeLists: [RuleList] { policy == .all ? [] : (ruleLists ?? []).filter(\.on) }
+    var activeProviders: [Subscription] {
+        policy == .all ? [] : feeds.filter { providerRules?.contains($0.id) == true }
+    }
+    var coreRules: [String] { coreRules(Routing()) }
+    /// Someone's own rules come first, then lists, then the provider's rules, then the default route.
+    func coreRules(_ routing: Routing) -> [String] {
+        let own = orderedRules.map { "DOMAIN-SUFFIX,\($0.domain),\($0.destination.target)" }
+        let lists = activeLists.flatMap { list in
+            (routing.lists[list.id]?.parts ?? []).map { part in
+                "RULE-SET,\(list.source(part.suffix)),\(list.destination.target)" + (part.fixed ? ",no-resolve" : "")
+            }
+        }
+        let provider = activeProviders.flatMap { routing.providers[$0.id]?.lines ?? [] }
+        return own + lists + provider + ["MATCH,\(fallback.target)"]
     }
 
     mutating func remove(_ id: UUID) {
         feeds.removeAll { $0.id == id }
+        providerRules?.remove(id)
         pruneServerHistory()
-        if let id = preferredID, !servers.contains(where: { $0.id == id }) { preferredID = servers.first?.id }
+        repairSelection()
     }
-    mutating func updateLatencies(_ values: [String: Int]) {
+    /// `tested` limits the change to servers that took part. Without it, a missing server counts as failed.
+    mutating func updateLatencies(_ values: [String: Int], tested: Set<String>? = nil) {
         for i in feeds.indices {
-            for j in feeds[i].servers.indices {
+            for j in feeds[i].servers.indices where tested?.contains(feeds[i].servers[j].id) ?? true {
                 feeds[i].servers[j].latency = values[feeds[i].servers[j].id] ?? 0
             }
         }

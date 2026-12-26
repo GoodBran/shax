@@ -32,6 +32,7 @@ struct LocationRow<Detail: View, Trailing: View>: View {
                 if let latency {
                     Text(latency > 0 ? "\(latency) ms" : "Timeout").monospacedDigit().font(.system(size: 13))
                         .foregroundStyle(latency > 0 ? p.muted : p.red).fixedSize().allowsHitTesting(false)
+                        .contentTransition(.numericText()).smoothly(Motion.settle, latency)
                 }
                 if selected {
                     Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold))
@@ -45,6 +46,7 @@ struct LocationRow<Detail: View, Trailing: View>: View {
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
         .contentShape(Rectangle()).onHover { hovering = $0 }
+        .animation(Motion.hover, value: hovering)
     }
 }
 
@@ -58,6 +60,7 @@ struct ServersView: View {
     @FocusState private var focused: Bool
     @State private var search = ""
     @State private var favorites = false
+    @State private var arrived = false
     private var p: Paint { Paint(scheme) }
 
     var body: some View {
@@ -72,7 +75,9 @@ struct ServersView: View {
                 let group = results.first { $0.id == model.browsingCode }
                 ZStack(alignment: .topLeading) {
                     map(group?.id ?? model.regionCode)
-                    panel(results, group)
+                    // The list glides in over a map that is already there.
+                    panel(results, group).offset(x: arrived || reduceMotion ? 0 : -26)
+                        .onAppear { withAnimation(.smooth(duration: 0.32)) { arrived = true } }
                 }
                 .overlay(alignment: .topTrailing) {
                     SymbolButton(symbol: "xmark", label: "Return to connection", size: 13, background: p.glass) {
@@ -92,7 +97,7 @@ struct ServersView: View {
             ZStack {
                 MapArea(code: code, w: geo.size.width, h: geo.size.height, large: true, fog: false)
                     .id(code).transition(.opacity)
-            }.animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: code)
+            }.smoothly(Motion.map, code)
         }
     }
 
@@ -103,17 +108,18 @@ struct ServersView: View {
                 if group != nil {
                     SymbolButton(symbol: "chevron.left", label: "All locations", size: 13, background: p.wash) {
                         model.browsingCode = nil
-                    }.padding(.trailing, 4)
+                    }.padding(.trailing, 4).transition(.swap)
                 }
                 Text(group?.name ?? "Locations").font(.system(size: 21, weight: .bold)).lineLimit(1)
                     .minimumScaleFactor(0.7).accessibilityAddTraits(.isHeader)
+                    .id(group?.id).transition(.swap)
                 Spacer(minLength: 4)
                 if group == nil {
                     SymbolButton(
                         symbol: favorites ? "star.fill" : "star", label: favorites ? "Show all" : "Show favorites",
                         size: 14, background: p.wash
                     ) { favorites.toggle() }
-                    .foregroundStyle(favorites ? Color.favorite : p.strong)
+                    .foregroundStyle(favorites ? Color.favorite : p.strong).transition(.swap)
                 }
                 if model.busy {
                     ProgressView().controlSize(.small).frame(width: 31, height: 31)
@@ -126,16 +132,22 @@ struct ServersView: View {
                 }
             }.frame(height: 34).padding(.leading, group == nil ? 12 : 4).padding(.trailing, 6)
             searchField.padding(.horizontal, 2).padding(.top, 12).padding(.bottom, 8)
-            if let group {
-                scroll(group.servers.first { $0.id == model.selected?.id }?.id) {
-                    ForEach(group.servers) { serverRow($0, in: group) }
+            // Servers come in from the right, and the way back leads left.
+            ZStack {
+                if let group {
+                    scroll(group.servers.first { $0.id == model.selected?.id }?.id) {
+                        ForEach(group.servers) { serverRow($0, in: group) }
+                    }.transition(.swap(x: 30))
+                } else if results.isEmpty {
+                    nothing.transition(.swap)
+                } else {
+                    scroll(model.regionCode) { ForEach(results) { locationRow($0) } }
+                        .smoothly(search.isEmpty ? Motion.settle : nil, results.map(\.id))
+                        .transition(.swap(x: -30))
                 }
-            } else if results.isEmpty {
-                nothing
-            } else {
-                scroll(model.regionCode) { ForEach(results) { locationRow($0) } }
-            }
+            }.padding(.horizontal, 10).clipped().padding(.horizontal, -10)
         }
+        .smoothly(Motion.settle, group?.id).smoothly(Motion.settle, favorites)
         .padding(.top, 48).padding([.horizontal, .bottom], 10)
         .frame(width: Self.panelWidth).frame(maxHeight: .infinity)
         .background(p.background.opacity(0.94), in: shape)
@@ -192,6 +204,7 @@ struct ServersView: View {
         } trailing: { hovering in
             Button { model.prefs.toggleFavorite(group.id) } label: {
                 Image(systemName: star ? "star.fill" : "star").font(.system(size: 12.5, weight: .medium))
+                    .contentTransition(.symbolEffect(.replace)).smoothly(Motion.page, star)
                     .foregroundStyle(star ? Color.favorite : p.muted).frame(width: 24, height: 30)
                     .contentShape(Rectangle())
             }.buttonStyle(Tap()).opacity(star || hovering ? 1 : 0).help(starLabel).accessibilityLabel(starLabel)
@@ -219,6 +232,7 @@ struct ServersView: View {
             }.buttonStyle(Tap()).opacity(hovering ? 1 : 0).help(edit).accessibilityLabel(edit)
         }
         .id(server.id).help("\(verb) \(model.quickTitle(for: server))").disabled(model.busy)
+        .contextMenu { ServerActions(model: model, server: server) }
     }
 
     private var verb: String { model.connected ? "Switch to" : "Connect to" }

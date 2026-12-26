@@ -131,7 +131,8 @@ struct RegionPicker: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = Paint(scheme)
-        let original = Regions.infer(server.city)
+        let label = server.original ?? server.city
+        let original = Regions.infer(label)
         let codes = ([Regions.unknown] + Regions.codes).filter {
             query.isEmpty || Regions.name($0).localizedStandardContains(query) || $0.localizedStandardContains(query)
         }
@@ -143,7 +144,7 @@ struct RegionPicker: View {
                 MapArea(code: original, w: 73, h: 51).clipShape(RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Provider label").font(.system(size: 12)).foregroundStyle(p.muted)
-                    Text(server.city).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(server.city)
+                    Text(label).fontWeight(.medium).lineLimit(1).truncationMode(.middle).help(label)
                 }
                 Spacer()
                 Action(name: "Use Provider Label", kind: .text) {

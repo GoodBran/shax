@@ -31,7 +31,7 @@ struct GatewayView: View {
             }.frame(minHeight: 58)
             Divider().padding(.leading, 33)
         }
-        Button("Add Device…", systemImage: "plus") { model.panel = .addDevice }
+        Button("Add Device", systemImage: "plus") { model.panel = .addDevice }
             .buttonStyle(.borderless).foregroundStyle(.tint).dimsWhenDisabled().frame(minHeight: 58)
             .disabled(model.locked || offline || newNetwork || model.prefs.devices.count >= 64)
     }
@@ -85,7 +85,7 @@ struct GatewayView: View {
             }.buttonStyle(Tap()).accessibilityAddTraits(model.allowAllDevices == all ? .isSelected : [])
                 .disabled(model.locked || offline)
             if !all {
-                Action(name: "Choose…", kind: .text, enabled: !model.locked && !offline) {
+                Action(name: "Choose", kind: .text, enabled: !model.locked && !offline) {
                     model.allowAllDevices = false
                     model.gatewayStep = .devices
                 }
@@ -173,7 +173,7 @@ struct GatewayView: View {
                 HStack {
                     FieldHint(text: "Reconnect to the previous network or remove its devices to set up this one.")
                     Spacer()
-                    Button("Remove All…") { confirmClear = true }.disabled(model.locked)
+                    Button("Remove All") { confirmClear = true }.disabled(model.locked)
                 }
             }
             ScrollView { RowGroup { deviceList } }.scrollBounceBehavior(.basedOnSize)
@@ -285,7 +285,7 @@ struct GatewayView: View {
                 Text(network).foregroundStyle(p.muted)
                 Spacer()
                 if !model.isDemo { Action(name: "Setup Guide", kind: .text) { model.panel = .deviceSetup } }
-                Action(name: "Stop Sharing…", kind: .strong, enabled: !model.busy) { confirmEnd = true }
+                Action(name: "Stop Sharing", kind: .strong, enabled: !model.busy) { confirmEnd = true }
             }
         }
     }

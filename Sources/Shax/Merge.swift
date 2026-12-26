@@ -76,7 +76,7 @@ struct MergeMark: View {
         let p = Paint(scheme)
         let color: Color =
             switch state {
-            case .disconnected: p.dark ? Color(0x8493A6) : Color(0x8492A3)
+            case .disconnected: p.dark ? Color(0x8E8E93) : Color(0x8492A3)
             case .connecting, .connected: p.accent
             case .lost: p.orange
             }

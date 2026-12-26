@@ -106,6 +106,7 @@ struct CopyAddress: View {
                 copied = NSPasteboard.general.setString(address, forType: .string)
             }
             .labelStyle(.iconOnly).buttonStyle(.borderless)
+            .contentTransition(.symbolEffect(.replace)).smoothly(Motion.page, copied)
             .foregroundStyle(copied ? Color.green : Color.accentColor)
             .frame(width: 18)
             .help(copied ? "Copied" : "Copy address")

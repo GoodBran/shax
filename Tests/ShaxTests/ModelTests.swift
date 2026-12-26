@@ -255,3 +255,22 @@ func samplePrefs() -> Preferences {
     #expect(model.localAddress == "127.0.0.1:8181")
     #expect(!model.connected)
 }
+
+@Test func pagesStandBesideEachOtherAndNeverShareAPlace() {
+    let pages = ["a", "b", "c"]
+    var track = PagerTrack(front: "a")
+    // Between the ends, the last page stands right beside the first.
+    track.move(to: "c", in: pages)
+    #expect(track.places["c"] == 1 && track.leaving == ["a"])
+    // Quick changes back and forth. Whatever is on screen has a place of its own.
+    for next in ["b", "a", "c", "a", "b", "c", "b"] {
+        let before = track.places[track.front]!
+        track.move(to: next, in: pages)
+        let shown = track.leaving.union([track.front]).map { track.places[$0]! }
+        #expect(track.front == next && Set(shown).count == shown.count)
+        #expect(abs(track.places[next]! - before) == 1)
+    }
+    let settled = track.places
+    track.move(to: track.front, in: pages)
+    #expect(track.places == settled)
+}

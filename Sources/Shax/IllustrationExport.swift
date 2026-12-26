@@ -12,18 +12,26 @@
 
         static var exampleProfiles: Preferences {
             var prefs = Preferences()
-            func profile(_ name: String, _ age: TimeInterval, _ servers: [(String, String, Int)]) -> Subscription {
-                var feed = Subscription(
-                    name: name, url: URL(string: "https://\(name.lowercased()).example.com"),
-                    payload: Data(), updated: .now.addingTimeInterval(-age))
-                feed.servers = servers.map {
-                    Server(id: feed.prefix + $0.0, city: $0.0, transport: $0.1, latency: $0.2)
+            func profile(
+                _ name: String, _ age: TimeInterval, notes: [String] = [], _ servers: [(String, String, Int)]
+            ) -> Subscription {
+                let host = "\(name.lowercased()).example.com"
+                let entries = servers.enumerated().map { i, server in
+                    "  - {name: \(server.0), type: trojan, server: s\(i + 1).\(host), port: 443, password: example, sni: \(host)}"
                 }
+                var feed = Subscription(
+                    name: name, url: URL(string: "https://\(host)"),
+                    payload: Data(("proxies:\n" + entries.joined(separator: "\n")).utf8),
+                    updated: .now.addingTimeInterval(-age))
+                feed.provided =
+                    notes.map { Server(id: feed.prefix + $0, city: $0, transport: "Trojan") }
+                    + servers.map { Server(id: feed.prefix + $0.0, city: $0.0, transport: $0.1, latency: $0.2) }
+                feed.arrange()
                 return feed
             }
             prefs.feeds = [
                 profile(
-                    "Pacific", 720,
+                    "Pacific", 720, notes: ["Expires: 2027-06-10", "Traffic left: 182 GB"],
                     [
                         ("Tokyo", "Trojan", 24), ("Osaka", "Shadowsocks", 31),
                         ("Singapore", "VLESS", 42), ("Hong Kong", "ShadowsocksR", 55),
@@ -41,6 +49,12 @@
                 Rule(domain: "icloud.com", destination: .direct), Rule(domain: "github.com", destination: .proxy),
                 Rule(domain: "ads.example.org", destination: .block),
             ]
+            func list(_ name: String, _ route: Destination, _ count: Int, _ unit: RuleList.Unit) -> RuleList {
+                RuleList(
+                    name: name, url: URL(string: "https://example.org/list.txt"), destination: route,
+                    updated: .now.addingTimeInterval(-7200), count: count, unit: unit)
+            }
+            prefs.ruleLists = [list("Ads and Trackers", .block, 184_206, .domains)]
             prefs.deviceNetwork = exampleNetwork
             prefs.devices = [Device(name: "iPhone", id: "192.168.1.31"), Device(name: "iPad Air", id: "192.168.1.42")]
             return prefs
@@ -122,12 +136,8 @@
 
         /// The menu bar panel, in a window of its own.
         private static func panel(_ model: AppModel, _ name: String, _ scheme: ColorScheme) async throws {
-            let paint = Paint(scheme)
-            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             let host = NSHostingView(
-                rootView: QuickControls(model: model, options: MenuBarOptions(), toggle: {}, open: { _ in })
-                    .font(.system(size: 14)).foregroundStyle(paint.strong).background(paint.background, in: shape)
-                    .clipShape(shape))
+                rootView: QuickCard(model: model, options: MenuBarOptions(), toggle: {}, open: { _ in }))
             let window = NSWindow(
                 contentRect: NSRect(origin: .init(x: 80, y: 80), size: host.fittingSize), styleMask: .borderless,
                 backing: .buffered, defer: false)

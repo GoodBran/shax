@@ -50,27 +50,29 @@ struct SymbolButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: size, weight: .medium))
-                .frame(width: 31, height: 31).background(background, in: Circle())
+                .contentTransition(.symbolEffect(.replace)).smoothly(Motion.page, symbol)
+                .frame(width: 31, height: 31).background(background, in: Circle()).hoverFill(Circle())
         }.buttonStyle(Tap()).help(label).accessibilityLabel(label)
     }
 }
 
+/// In dark mode the surfaces are the neutral greys of macOS. Blue is only for the map, buttons and selections.
 struct Paint {
     let dark: Bool
     init(_ scheme: ColorScheme) { dark = scheme == .dark }
-    var background: Color { dark ? Color(0x202A38) : Color(0xF8F9FB) }
-    var strong: Color { dark ? .white : title }
-    var muted: Color { dark ? Color(0xB5C2D2) : Color(0x526781) }
-    var accent: Color { dark ? Color(0x67BDFF) : Color(0x0064DE) }
-    var paper: Color { dark ? Color(0x303B4A) : .white }
+    var background: Color { dark ? Color(0x1E1E1E) : Color(0xF8F9FB) }
+    var strong: Color { dark ? Color(0xEBEBEB) : title }
+    var muted: Color { dark ? Color(0xA6A6AA) : Color(0x526781) }
+    var accent: Color { dark ? Color(0x3D9FFF) : Color(0x0064DE) }
+    var paper: Color { dark ? Color(0x2A2A2A) : .white }
     var wash: Color { dark ? .white.opacity(0.095) : Color(0x143052, alpha: 0.08) }
-    var line: Color { dark ? .white.opacity(0.13) : Color(0x182F4A, alpha: 0.115) }
-    var title: Color { dark ? Color(0xF3F9FF) : Color(0x102D4F) }
-    var subtitle: Color { dark ? Color(0xB8D2EF) : Color(0x435F7D) }
-    var glass: Color { dark ? Color(0x0B213D, alpha: 0.86) : .white.opacity(0.91) }
-    var red: Color { dark ? Color(0xFF8F87) : Color(0xC72726) }
-    var orange: Color { dark ? Color(0xFFA262) : Color(0xC2570C) }
-    var green: Color { dark ? Color(0x60E2BC) : Color(0x038766) }
+    var line: Color { dark ? .white.opacity(0.1) : Color(0x182F4A, alpha: 0.115) }
+    var title: Color { dark ? Color(0xF5F5F7) : Color(0x102D4F) }
+    var subtitle: Color { dark ? Color(0xC3C5C9) : Color(0x435F7D) }
+    var glass: Color { dark ? Color(0x252526, alpha: 0.86) : .white.opacity(0.91) }
+    var red: Color { dark ? Color(0xFF6961) : Color(0xC72726) }
+    var orange: Color { dark ? Color(0xFF9F40) : Color(0xC2570C) }
+    var green: Color { dark ? Color(0x30D158) : Color(0x038766) }
 }
 
 struct MapArea: View {
@@ -82,20 +84,20 @@ struct MapArea: View {
     var body: some View {
         let (land, selection, grid) = Atlas.shared.paths(code, CGSize(width: w, height: h), large)
         let dark = scheme == .dark
-        let mist = dark ? Color(0x0C2139) : Color(0xECF6FF)
+        let mist = dark ? Color(0x171C22) : Color(0xECF6FF)
         let ocean =
             dark
-            ? [Color(0x184267), Color(0x0E3256), Color(0x071D36)] : [Color(0xC5E3F5), Color(0x8CD1F1), Color(0x89C0F2)]
-        let coast = dark ? [Color(0x366589), Color(0x214763)] : [Color(0xF8FCFC), Color(0xE1F0EA)]
+            ? [Color(0x1F3448), Color(0x192A3B), Color(0x141F2B)] : [Color(0xC5E3F5), Color(0x8CD1F1), Color(0x89C0F2)]
+        let coast = dark ? [Color(0x46494D), Color(0x34373A)] : [Color(0xF8FCFC), Color(0xE1F0EA)]
         let active =
             dark
-            ? [Color(0x79F1FF), Color(0x2DABFF), Color(0x2273FF)] : [Color(0x0D9BF8), Color(0x005ADF), Color(0x1242CD)]
+            ? [Color(0x64C1FF), Color(0x1E97FF), Color(0x0A74F0)] : [Color(0x0D9BF8), Color(0x005ADF), Color(0x1242CD)]
         ZStack {
             LinearGradient(colors: ocean, startPoint: .topLeading, endPoint: .bottomTrailing)
             grid.stroke(dark ? .white.opacity(0.08) : Color(0x407EAE, alpha: 0.16), lineWidth: 0.65)
             land.fill(
                 LinearGradient(colors: coast, startPoint: .top, endPoint: .bottom), style: FillStyle(eoFill: true))
-            land.stroke(Color(0x67A3BA, alpha: 0.44), lineWidth: 0.6)
+            land.stroke(dark ? .white.opacity(0.16) : Color(0x67A3BA, alpha: 0.44), lineWidth: 0.6)
             selection.fill(
                 LinearGradient(colors: active, startPoint: .top, endPoint: .bottom), style: FillStyle(eoFill: true)
             )
@@ -116,7 +118,10 @@ struct MapArea: View {
                     ],
                     startPoint: .leading, endPoint: .trailing)
             }
-        }.frame(width: w, height: h).clipped().accessibilityHidden(true)
+        }.frame(width: w, height: h).clipped()
+            // Draw the coastlines on the GPU. On the main thread they hold up every page change.
+            .drawingGroup(opaque: true)
+            .accessibilityHidden(true)
     }
 }
 
@@ -203,6 +208,13 @@ struct Action: View {
             case .strong: p.dark ? Color.ink : .white
             case .text: p.accent
             }
+        let tint: Color? =
+            switch kind {
+            case .primary, .danger: .white.opacity(0.13)
+            case .secondary: nil
+            case .strong: p.dark ? .black.opacity(0.1) : .white.opacity(0.13)
+            case .text: .clear
+            }
         Button(action: perform) {
             HStack(spacing: 7) {
                 if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .semibold)) }
@@ -211,7 +223,9 @@ struct Action: View {
             }
             .padding(.horizontal, wide == nil && kind != .text ? 17 : 0)
             .frame(width: wide, height: height).foregroundStyle(fg).background(bg, in: Capsule())
+            .hoverFill(Capsule(), tint)
         }.buttonStyle(Tap()).disabled(!enabled).opacity(enabled ? 1 : 0.4)
+            .smoothly(Motion.page, enabled)
     }
 }
 
@@ -227,6 +241,7 @@ struct Choice: View {
         )
         .font(.system(size: 19)).symbolRenderingMode(.palette)
         .foregroundStyle(selected ? Color.white : p.muted.opacity(0.55), p.accent)
+        .contentTransition(.opacity).smoothly(Motion.page, selected)
     }
 }
 struct Tabs: View {
@@ -234,6 +249,14 @@ struct Tabs: View {
     var width: CGFloat? = nil
     var onPick: (Int) -> Void
     @Environment(\.colorScheme) private var scheme
+
+    private struct Places: PreferenceKey {
+        static let defaultValue = [Int: Anchor<CGRect>]()
+        static func reduce(value: inout [Int: Anchor<CGRect>], nextValue: () -> [Int: Anchor<CGRect>]) {
+            value.merge(nextValue()) { $1 }
+        }
+    }
+
     var body: some View {
         let p = Paint(scheme)
         HStack(spacing: 3) {
@@ -244,14 +267,22 @@ struct Tabs: View {
                     Text(names[i]).font(.system(size: 13, weight: .medium)).lineLimit(1)
                         .padding(.horizontal, width == nil ? 14 : 0).frame(width: width, height: 28)
                         .foregroundStyle(selected == i ? p.strong : p.muted)
-                        .background {
-                            if selected == i {
-                                Capsule().fill(p.paper).shadow(color: .black.opacity(0.15), radius: 1.5, y: 0.8)
-                            }
-                        }
+                        .anchorPreference(key: Places.self, value: .bounds) { [i: $0] }
                 }.buttonStyle(Tap()).accessibilityAddTraits(selected == i ? .isSelected : [])
             }
-        }.padding(3).background(p.wash, in: Capsule())
+        }
+        // One capsule behind every label, so it never covers the ones it passes.
+        .backgroundPreferenceValue(Places.self) { places in
+            GeometryReader { area in
+                if let place = places[selected].map({ area[$0] }) {
+                    Capsule().fill(p.dark ? Color(0x5C5C5E) : p.paper)
+                        .shadow(color: .black.opacity(0.15), radius: 1.5, y: 0.8)
+                        .frame(width: place.width, height: place.height).offset(x: place.minX, y: place.minY)
+                }
+            }
+        }
+        .padding(3).background(p.wash, in: Capsule())
+            .smoothly(Motion.slide, selected)
     }
 }
 
@@ -259,19 +290,22 @@ struct Field: View {
     let hint: String
     @Binding var value: String
     var icon: String? = nil
+    @Environment(\.isResting) private var resting
+    @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let p = Paint(scheme)
         HStack(spacing: 8) {
             if let icon { Image(systemName: icon).foregroundStyle(p.muted) }
-            TextField(hint, text: $value).textFieldStyle(.plain).accessibilityLabel(hint)
-            if !value.isEmpty {
+            TextField(hint, text: $value).textFieldStyle(.plain).accessibilityLabel(hint).disabled(resting).focused($focused)
+            // Only where someone is typing, so a form with several fields stays quiet.
+            if focused, !value.isEmpty {
                 Button {
                     value = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(p.muted.opacity(0.78))
                 }
-                .accessibilityLabel("Clear")
+                .buttonStyle(.plain).accessibilityLabel("Clear")
             }
         }.font(.system(size: 14)).padding(.horizontal, 12).frame(height: 36).paper(11)
     }

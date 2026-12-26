@@ -69,25 +69,57 @@ actor Core {
     private var known: Set<String> = []
     private var stopRequested = false
 
-    static func configuration(_ settings: Preferences, interface: String? = nil) throws -> Data {
+    /// Changed servers, in a small provider of their own under the same names.
+    struct Edited { let file: Data, names: Set<String> }
+
+    /// Matches these names exactly, whatever symbols a provider put in them.
+    static func pattern(_ names: Set<String>) -> String {
+        let parts = names.sorted().map { name in
+            name.unicodeScalars.map { mark in
+                mark.isASCII && !mark.properties.isAlphabetic && !("0"..."9").contains(mark)
+                    ? String(format: "\\x%02x", mark.value) : String(mark)
+            }.joined()
+        }
+        return "^(?:" + parts.joined(separator: "|") + ")$"
+    }
+
+    static func configuration(
+        _ settings: Preferences, interface: String? = nil, edited: [UUID: Edited] = [:],
+        routing: Routing = Routing()
+    ) throws -> Data {
         var providers: [String: Any] = [:]
-        for feed in settings.feeds {
+        func add(_ feed: Subscription, _ name: String, without hidden: Set<String> = []) {
             var overrides: [String: Any] = ["additional-prefix": feed.prefix]
             if let interface { overrides["interface-name"] = interface }
-            providers[feed.provider] =
-                [
-                    "type": "file", "path": feed.provider + ".provider",
-                    "health-check": ["enable": false], "override": overrides,
-                    "exclude-type": "direct|reject|reject-drop|pass|dns|compatible",
-                ] as [String: Any]
+            var provider: [String: Any] = [
+                "type": "file", "path": name + ".provider",
+                "health-check": ["enable": false], "override": overrides,
+                "exclude-type": "direct|reject|reject-drop|pass|dns|compatible",
+            ]
+            if !hidden.isEmpty { provider["exclude-filter"] = pattern(hidden) }
+            providers[name] = provider
         }
-        let selector: [String: Any] = ["type": "select", "name": "Shax", "use": settings.feeds.map(\.provider)]
+        for feed in settings.feeds {
+            let changed = edited[feed.id]?.names ?? []
+            for name in sources(feed, changed) {
+                add(feed, name, without: name == feed.provider ? feed.hiddenNames.union(changed) : [])
+            }
+        }
+        let selector: [String: Any] = [
+            "type": "select", "name": "Shax",
+            "use": settings.feeds.flatMap { sources($0, edited[$0.id]?.names ?? []) },
+        ]
         var result: [String: Any] = [
             "mode": "rule", "log-level": "silent", "mixed-port": 0, "allow-lan": false,
             "external-controller-unix": "api.sock", "find-process-mode": "off", "ipv6": true,
             "profile": ["store-selected": false, "store-fake-ip": false],
-            "proxy-providers": providers, "proxy-groups": [selector], "rules": settings.coreRules,
+            "proxy-providers": providers, "proxy-groups": [selector], "rules": settings.coreRules(routing),
         ]
+        var lists: [String: Any] = [:]
+        for (name, behavior, _) in ruleFiles(settings, routing) {
+            lists[name] = ["type": "file", "behavior": behavior, "format": "text", "path": name + ".provider"]
+        }
+        if !lists.isEmpty { result["rule-providers"] = lists }
         if let interface {
             // Bind the real outbound sockets to the physical link, outside the TUN.
             result["interface-name"] = interface
@@ -101,12 +133,31 @@ actor Core {
         return try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys, .withoutEscapingSlashes])
     }
 
-    func launch(_ settings: Preferences, interface: String? = nil) async throws -> [Server] {
+    /// Mihomo rejects a provider with nothing left in it, so name only those with servers.
+    private static func sources(_ feed: Subscription, _ changed: Set<String>) -> [String] {
+        // Before the first read there is no list yet.
+        let names = feed.provided == nil ? nil : Set(feed.servers.map { feed.original($0.id) })
+        return (names?.subtracting(changed).isEmpty == true ? [] : [feed.provider])
+            + (changed.isEmpty ? [] : [feed.provider + "e"])
+    }
+
+    private static func ruleFiles(
+        _ settings: Preferences, _ routing: Routing
+    ) -> [(name: String, behavior: String, data: Data)] {
+        settings.activeLists.flatMap { list in
+            (routing.lists[list.id]?.parts ?? []).map { (list.source($0.suffix), $0.behavior, $0.data) }
+        }
+    }
+
+    func launch(
+        _ settings: Preferences, interface: String? = nil, routing: Routing = Routing()
+    ) async throws -> [Server] {
         let folder = lifetime.directory
         let invalid = Problem(
             "Mihomo found no usable servers. Use a Clash profile with proxies, a share link, or a Base64 subscription."
         )
         guard !settings.feeds.isEmpty else { throw invalid }
+        var edited = [UUID: Edited]()
         do {
             try FileManager.default.createDirectory(
                 at: folder, withIntermediateDirectories: false,
@@ -114,8 +165,17 @@ actor Core {
             for feed in settings.feeds {
                 try Subscription.checked(feed.payload).write(
                     to: folder.appending(path: feed.provider + ".provider"))
+                let changes = feed.connectionEdits
+                if !changes.isEmpty, let copy = try Profile(feed.payload).replacing(changes) {
+                    try copy.file.write(to: folder.appending(path: feed.provider + "e.provider"))
+                    edited[feed.id] = Edited(file: copy.file, names: copy.names)
+                }
             }
-            try Self.configuration(settings, interface: interface).write(to: folder.appending(path: "config.yaml"))
+            let expected = settings.feeds.map { ($0, Self.sources($0, edited[$0.id]?.names ?? [])) }
+            guard expected.contains(where: { !$0.1.isEmpty }) else { throw invalid }
+            try Self.configuration(settings, interface: interface, edited: edited, routing: routing).write(to: folder.appending(path: "config.yaml"))
+            let ruleFiles = Self.ruleFiles(settings, routing)
+            for file in ruleFiles { try file.data.write(to: folder.appending(path: file.name + ".provider")) }
             try lifetime.run()
             // The API answers before every provider has loaded. Give the slower ones time to finish,
             // but don't let one unusable subscription hold up the others.
@@ -130,8 +190,9 @@ actor Core {
                     var all: [Server] = []
                     var ids = Set<String>()
                     var pending = false
-                    for feed in settings.feeds {
-                        let nodes = providers[feed.provider]?["proxies"] as? [[String: Any]] ?? []
+                    for (feed, source) in expected.flatMap({ pair in pair.1.map { (pair.0, $0) } }) {
+                        let nodes = providers[source]?["proxies"] as? [[String: Any]] ?? []
+                        if nodes.isEmpty { pending = true }
                         for node in nodes {
                             guard let id = node["name"] as? String, id.hasPrefix(feed.prefix),
                                 let type = node["type"] as? String, !ids.contains(id)
@@ -141,9 +202,9 @@ actor Core {
                             ids.insert(id)
                             all.append(Server(id: id, city: name, transport: Self.displayType(type)))
                         }
-                        if !ids.contains(where: { $0.hasPrefix(feed.prefix) }) { pending = true }
                     }
-                    if !all.isEmpty {
+                    // Never start with a list missing. Its rules would silently not apply.
+                    if !all.isEmpty, rulesReady(ruleFiles.map(\.name)) {
                         partial += 1
                         known = ids
                         usable = all
@@ -152,12 +213,22 @@ actor Core {
                 }
                 try await Task.sleep(for: .milliseconds(40))
             }
-            guard !usable.isEmpty else { throw invalid }
+            guard !usable.isEmpty else {
+                throw ruleFiles.isEmpty ? invalid : Problem("Mihomo couldn’t load your servers and rule lists. Try again, or turn off a list.")
+            }
             return usable
         } catch {
             await stop()
             throw error
         }
+    }
+
+    private func rulesReady(_ names: [String]) -> Bool {
+        if names.isEmpty { return true }
+        guard let info = try? controller.request("/providers/rules", timeout: 1),
+            let providers = info["providers"] as? [String: [String: Any]]
+        else { return false }
+        return names.allSatisfy { (providers[$0]?["ruleCount"] as? Int ?? 0) > 0 }
     }
 
     private static func displayType(_ type: String) -> String {
